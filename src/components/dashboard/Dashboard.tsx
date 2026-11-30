@@ -67,10 +67,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {/* Encabezado del Dashboard exacto al diseño del PDF */}
       <div className="bg-sd-obsidian text-white rounded-2xl p-5 border border-sd-charcoal shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center space-x-2">
-            <div className="w-6 h-6 rounded-md bg-gradient-to-tr from-sd-electric to-sd-cyan flex items-center justify-center font-black text-xs text-white">
-              SD
-            </div>
+          <div className="flex items-center space-x-2.5">
+            <img 
+              src="/logo.png" 
+              alt="SD BIZ CONTROL" 
+              className="w-8 h-8 object-contain rounded-md shadow-md drop-shadow-[0_0_8px_rgba(2,95,245,0.4)]" 
+            />
             <h1 className="text-xl md:text-2xl font-black text-white tracking-tight">
               ERP FACTURACIÓN
             </h1>

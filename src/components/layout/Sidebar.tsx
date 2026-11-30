@@ -59,22 +59,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="h-16 flex items-center justify-between px-3.5 border-b border-slate-800">
         {!isCollapsed && (
           <div className="flex items-center space-x-2.5 overflow-hidden">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-brand-600 to-brand-400 flex items-center justify-center font-black text-white text-base shadow-md shadow-brand-500/20 shrink-0">
-              SD
-            </div>
+            <img 
+              src="/logo.png" 
+              alt="SD BIZ CONTROL" 
+              className="w-9 h-9 object-contain rounded-lg shrink-0 shadow-md drop-shadow-[0_0_8px_rgba(2,95,245,0.4)]" 
+            />
             <div className="flex flex-col">
               <span className="font-extrabold text-sm tracking-tight text-white leading-none">
-                BIZ-CONTROL
+                SD BIZ CONTROL
               </span>
-              <span className="text-[10px] text-brand-400 font-semibold tracking-wider uppercase mt-0.5">
+              <span className="text-[10px] text-sd-cyan font-semibold tracking-wider uppercase mt-0.5">
                 ERP Venezolano
               </span>
             </div>
           </div>
         )}
         {isCollapsed && (
-          <div className="mx-auto w-8 h-8 rounded-lg bg-gradient-to-tr from-brand-600 to-brand-400 flex items-center justify-center font-black text-white text-base shadow-md">
-            SD
+          <div className="mx-auto">
+            <img 
+              src="/logo.png" 
+              alt="SD" 
+              className="w-8 h-8 object-contain rounded-lg shadow-md drop-shadow-[0_0_8px_rgba(2,95,245,0.4)]" 
+            />
           </div>
         )}
         <button

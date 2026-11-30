@@ -159,9 +159,11 @@ export const PosScreen: React.FC<PosScreenProps> = ({
       {/* Barra de Control de Caja */}
       <div className="bg-sd-obsidian text-white p-4 rounded-2xl border border-sd-charcoal flex flex-wrap items-center justify-between gap-3 shadow-lg">
         <div className="flex items-center space-x-3">
-          <div className="w-9 h-9 rounded-xl bg-sd-electric flex items-center justify-center font-bold text-white shadow-md">
-            POS
-          </div>
+          <img 
+            src="/logo.png" 
+            alt="POS SD" 
+            className="w-10 h-10 object-contain rounded-xl shadow-md drop-shadow-[0_0_8px_rgba(2,95,245,0.4)]" 
+          />
           <div>
             <h1 className="font-extrabold text-sm md:text-base text-white">
               Punto de Venta Rápido (POS)

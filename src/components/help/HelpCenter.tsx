@@ -137,6 +137,7 @@ FOR EACH ROW EXECUTE FUNCTION public.trg_prevent_invoice_edit();`;
       <div className="bg-sd-obsidian text-white p-5 rounded-2xl border border-sd-charcoal shadow-xl flex items-center justify-between">
         <div>
           <div className="flex items-center space-x-2">
+            <img src="/logo.png" alt="SD Logo" className="w-6 h-6 object-contain rounded drop-shadow-[0_0_6px_rgba(2,95,245,0.5)]" />
             <span className="px-2 py-0.5 rounded text-[10px] font-black bg-sd-cyan text-sd-obsidian uppercase tracking-wider">
               CENTRO DIDÁCTICO
             </span>

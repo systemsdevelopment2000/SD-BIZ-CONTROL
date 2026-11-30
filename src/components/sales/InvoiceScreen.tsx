@@ -427,8 +427,8 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
           <div className="bg-white dark:bg-sd-obsidian border border-slate-200 dark:border-sd-charcoal rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl">
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-200 dark:border-sd-charcoal flex items-center justify-between bg-slate-50 dark:bg-sd-charcoal/50">
-              <div className="flex items-center space-x-2">
-                <Receipt className="w-5 h-5 text-sd-electric" />
+              <div className="flex items-center space-x-2.5">
+                <img src="/logo.png" alt="SD" className="w-6 h-6 object-contain rounded" />
                 <h3 className="font-bold text-sm md:text-base text-slate-900 dark:text-white">
                   Emisión de Factura Fiscal Legal (SENIAT)
                 </h3>
