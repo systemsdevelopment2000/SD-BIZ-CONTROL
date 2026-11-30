@@ -1,27 +1,35 @@
 import React from 'react';
 import {
   LayoutDashboard,
-  Receipt,
   ShoppingCart,
-  Package,
   Truck,
-  Scale,
+  Package,
+  Users,
+  Building,
   Wallet,
   BookOpen,
+  Scale,
+  BarChart3,
+  Settings,
+  ShieldAlert,
   HelpCircle,
-  ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  ChevronDown,
+  Menu
 } from 'lucide-react';
 
 export type TabType = 
   | 'dashboard' 
   | 'sales' 
-  | 'pos' 
+  | 'purchases'
   | 'inventory' 
-  | 'purchases' 
-  | 'fiscal' 
+  | 'clients'
+  | 'suppliers'
   | 'finance' 
   | 'accounting' 
+  | 'fiscal' 
+  | 'reports'
+  | 'pos'
   | 'help';
 
 interface SidebarProps {
@@ -38,103 +46,105 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setIsCollapsed
 }) => {
   const menuItems = [
-    { id: 'dashboard' as TabType, label: 'Dashboard', icon: LayoutDashboard, badge: null },
-    { id: 'sales' as TabType, label: 'Ventas y Facturación', icon: Receipt, badge: 'SENIAT' },
-    { id: 'pos' as TabType, label: 'Punto de Venta (POS)', icon: ShoppingCart, badge: 'Touch' },
-    { id: 'inventory' as TabType, label: 'Inventario y Kardex', icon: Package, badge: null },
-    { id: 'purchases' as TabType, label: 'Compras y Proveedores', icon: Truck, badge: null },
-    { id: 'fiscal' as TabType, label: 'Motor Fiscal & Libros', icon: Scale, badge: 'Ley' },
-    { id: 'finance' as TabType, label: 'Tesorería, CxC y CxP', icon: Wallet, badge: null },
-    { id: 'accounting' as TabType, label: 'Contabilidad VEN-NIF', icon: BookOpen, badge: null },
-    { id: 'help' as TabType, label: 'Manual & Didáctica', icon: HelpCircle, badge: 'Guía' },
+    { id: 'dashboard' as TabType, label: 'Dashboard', icon: LayoutDashboard, hasSubmenu: false },
+    { id: 'sales' as TabType, label: 'Ventas y Facturación', icon: ShoppingCart, hasSubmenu: true },
+    { id: 'purchases' as TabType, label: 'Compras', icon: Truck, hasSubmenu: true },
+    { id: 'inventory' as TabType, label: 'Inventario', icon: Package, hasSubmenu: true },
+    { id: 'clients' as TabType, label: 'Clientes', icon: Users, hasSubmenu: false },
+    { id: 'suppliers' as TabType, label: 'Proveedores', icon: Building, hasSubmenu: false },
+    { id: 'finance' as TabType, label: 'Finanzas', icon: Wallet, hasSubmenu: false },
+    { id: 'accounting' as TabType, label: 'Contabilidad', icon: BookOpen, hasSubmenu: false },
+    { id: 'fiscal' as TabType, label: 'Impuestos y Fiscal', icon: Scale, hasSubmenu: true },
+    { id: 'reports' as TabType, label: 'Reportes y Análisis', icon: BarChart3, hasSubmenu: false },
+    { id: 'pos' as TabType, label: 'Punto de Venta (POS)', icon: ShoppingCart, hasSubmenu: false },
+    { id: 'help' as TabType, label: 'Centro de Ayuda', icon: HelpCircle, hasSubmenu: false },
   ];
 
   return (
     <aside
-      className={`bg-slate-900 text-slate-300 flex flex-col transition-all duration-300 ease-in-out border-r border-slate-800 z-40 select-none ${
+      className={`bg-[#050e21] text-slate-300 flex flex-col transition-all duration-300 ease-in-out border-r border-cyan-500/20 z-40 select-none relative ${
         isCollapsed ? 'w-16' : 'w-64'
       }`}
     >
-      {/* Brand Header */}
-      <div className="h-16 flex items-center justify-between px-3.5 border-b border-slate-800">
-        {!isCollapsed && (
-          <div className="flex items-center space-x-2.5 overflow-hidden">
+      {/* Cabecera del Sidebar con Logo Oficial Futurista */}
+      <div className="h-24 flex items-center justify-between px-4 border-b border-cyan-500/15">
+        {!isCollapsed ? (
+          <div className="flex items-center space-x-3 overflow-hidden">
             <img 
               src="/logo.png" 
               alt="SD BIZ CONTROL" 
-              className="w-9 h-9 object-contain rounded-lg shrink-0 shadow-md drop-shadow-[0_0_8px_rgba(2,95,245,0.4)]" 
+              className="w-12 h-12 object-contain drop-shadow-[0_0_12px_rgba(5,228,253,0.5)]" 
             />
             <div className="flex flex-col">
-              <span className="font-extrabold text-sm tracking-tight text-white leading-none">
+              <span className="font-black text-base text-white tracking-tight leading-none">
                 SD BIZ CONTROL
               </span>
-              <span className="text-[10px] text-sd-cyan font-semibold tracking-wider uppercase mt-0.5">
-                ERP Venezolano
+              <span className="text-[9px] font-black text-cyan-400 tracking-[0.2em] uppercase mt-1">
+                CONTROL EMPRESARIAL
               </span>
             </div>
           </div>
-        )}
-        {isCollapsed && (
+        ) : (
           <div className="mx-auto">
             <img 
               src="/logo.png" 
               alt="SD" 
-              className="w-8 h-8 object-contain rounded-lg shadow-md drop-shadow-[0_0_8px_rgba(2,95,245,0.4)]" 
+              className="w-9 h-9 object-contain drop-shadow-[0_0_8px_rgba(5,228,253,0.5)]" 
             />
           </div>
         )}
-        <button
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-          title={isCollapsed ? 'Expandir menú' : 'Colapsar menú'}
-        >
-          {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-        </button>
       </div>
 
-      {/* Navigation List */}
-      <nav className="flex-1 py-4 px-2 space-y-1.5 overflow-y-auto">
+      {/* Lista de Navegación Vertical */}
+      <nav className="flex-1 py-4 px-2 space-y-1 overflow-y-auto">
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
-            <button
-              key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              className={`w-full flex items-center rounded-xl px-3 py-2.5 text-xs font-semibold transition-all group ${
-                isActive
-                  ? 'bg-brand-600 text-white shadow-lg shadow-brand-600/30'
-                  : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-100'
-              }`}
-              title={isCollapsed ? item.label : undefined}
-            >
-              <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-brand-400'}`} />
-              {!isCollapsed && (
-                <div className="ml-3 flex-1 flex items-center justify-between overflow-hidden">
-                  <span className="truncate text-left">{item.label}</span>
-                  {item.badge && (
-                    <span
-                      className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
-                        isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-slate-800 text-brand-400 border border-slate-700'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
+            <div key={item.id}>
+              <button
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-bold transition-all group ${
+                  isActive
+                    ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-[0_0_15px_rgba(2,95,245,0.5)]'
+                    : 'text-slate-300 hover:bg-[#0c1c3f] hover:text-white'
+                }`}
+                title={isCollapsed ? item.label : undefined}
+              >
+                <div className="flex items-center space-x-3 truncate">
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-cyan-400'}`} />
+                  {!isCollapsed && <span className="truncate">{item.label}</span>}
+                </div>
+
+                {!isCollapsed && item.hasSubmenu && (
+                  <ChevronRight className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-500 group-hover:text-cyan-300'}`} />
+                )}
+              </button>
+
+              {/* Subitems si Clientes está activo (Fiel a Imagen 1) */}
+              {!isCollapsed && item.id === 'clients' && isActive && (
+                <div className="pl-9 pr-2 py-1.5 space-y-1 text-[11px] font-semibold text-slate-400">
+                  <div className="text-cyan-300 hover:text-white cursor-pointer py-1 flex items-center space-x-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                    <span>Gestión de Clientes</span>
+                  </div>
+                  <div className="text-slate-400 hover:text-white cursor-pointer py-1 flex items-center space-x-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
+                    <span>Categorías de Clientes</span>
+                  </div>
                 </div>
               )}
-            </button>
+            </div>
           );
         })}
       </nav>
 
-      {/* Footer Info */}
+      {/* Onda de luz y versión en pie del Sidebar */}
       {!isCollapsed && (
-        <div className="p-3 border-t border-slate-800 text-[11px] text-slate-500 text-center">
-          <p className="font-medium text-slate-400">Normativa SENIAT 2026</p>
-          <p className="text-[10px] text-slate-600">Prov. 00093 / 00071 / 0141</p>
+        <div className="p-4 border-t border-cyan-500/15 relative overflow-hidden text-center">
+          <div className="absolute -bottom-6 -left-6 w-36 h-20 bg-cyan-500/20 rounded-full blur-xl pointer-events-none" />
+          <p className="text-[11px] font-bold text-slate-300">SD BIZ CONTROL v1.0.0</p>
+          <p className="text-[10px] text-cyan-400/80 font-medium">© Systems Development</p>
         </div>
       )}
     </aside>

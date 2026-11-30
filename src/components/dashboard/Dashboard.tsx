@@ -1,29 +1,38 @@
 import React, { useState } from 'react';
 import { Empresa, FacturaVenta, TasaBCV } from '../../types';
 import { 
-  DollarSign, 
-  Receipt, 
+  Home, 
+  Calendar, 
   ShoppingCart, 
+  ShoppingBag, 
+  BarChart2, 
+  Users, 
   Package, 
+  FileText, 
+  Building2, 
+  TrendingUp, 
   AlertTriangle, 
-  Scale, 
-  CheckCircle2, 
-  Clock,
+  Clock, 
+  Percent, 
+  ChevronRight,
   ArrowUpRight,
-  Truck,
-  FileText,
-  Building2,
-  Calendar
+  Laptop,
+  Printer,
+  Monitor,
+  Keyboard,
+  Armchair
 } from 'lucide-react';
 import { 
-  BarChart, 
-  Bar, 
+  AreaChart, 
+  Area, 
   XAxis, 
   YAxis, 
   CartesianGrid, 
   Tooltip, 
   ResponsiveContainer,
-  Legend
+  PieChart,
+  Pie,
+  Cell
 } from 'recharts';
 
 interface DashboardProps {
@@ -39,291 +48,458 @@ export const Dashboard: React.FC<DashboardProps> = ({
   tasaBCV,
   onNavigateTab
 }) => {
-  const [periodo, setPeriodo] = useState<'hoy' | 'semana' | 'mes' | 'ano'>('mes');
+  const [periodo, setPeriodo] = useState('Mes actual');
 
-  // Datos para el gráfico mensual Ene-Jun según diseño PDF página 3
-  const chartDataMonthly = [
-    { mes: 'Ene', ventas: 28000, compras: 16000 },
-    { mes: 'Feb', ventas: 34000, compras: 20000 },
-    { mes: 'Mar', ventas: 31000, compras: 18500 },
-    { mes: 'Abr', ventas: 42000, compras: 24000 },
-    { mes: 'May', ventas: 39000, compras: 22000 },
-    { mes: 'Jun', ventas: 48250, compras: 28600 },
+  // Datos para gráfico Ventas vs Compras (Ene a Nov)
+  const salesVsPurchasesData = [
+    { mes: 'Ene', ventas: 500000, compras: 350000 },
+    { mes: 'Feb', ventas: 680000, compras: 420000 },
+    { mes: 'Mar', ventas: 890000, compras: 560000 },
+    { mes: 'Abr', ventas: 810000, compras: 500000 },
+    { mes: 'May', ventas: 950000, compras: 680000 },
+    { mes: 'Jun', ventas: 1100000, compras: 750000 },
+    { mes: 'Jul', ventas: 1020000, compras: 690000 },
+    { mes: 'Ago', ventas: 1250000, compras: 820000 },
+    { mes: 'Sep', ventas: 1180000, compras: 790000 },
+    { mes: 'Oct', ventas: 1350000, compras: 890000 },
+    { mes: 'Nov', ventas: 1482560, compras: 987350 },
   ];
 
-  // Métricas principales (alineadas a la propuesta visual del PDF)
-  const ventasTotalesUSD = 48250.00;
-  const comprasTotalesUSD = 28600.00;
-  const utilidadBrutaUSD = 19650.00;
-  const cuentasPorCobrarUSD = 12480.00;
+  // Datos para Donut Chart Composición de Inventario
+  const inventoryCategoryData = [
+    { name: 'Electrónica', value: 35.4, color: '#025FF5' },
+    { name: 'Computación', value: 24.1, color: '#8b5cf6' },
+    { name: 'Oficina y Papelería', value: 18.6, color: '#10b981' },
+    { name: 'Servicios', value: 12.3, color: '#06b6d4' },
+    { name: 'Otros', value: 9.6, color: '#f59e0b' },
+  ];
 
-  const ventasTotalesVES = ventasTotalesUSD * tasaBCV.tasa;
-  const comprasTotalesVES = comprasTotalesUSD * tasaBCV.tasa;
-  const utilidadBrutaVES = utilidadBrutaUSD * tasaBCV.tasa;
-  const cuentasPorCobrarVES = cuentasPorCobrarUSD * tasaBCV.tasa;
+  const topProducts = [
+    { id: 1, nombre: 'Laptop HP 15"', unidades: 48, ventas: 192000.00, icon: Laptop },
+    { id: 2, nombre: 'Impresora Multifuncional', unidades: 37, ventas: 129500.00, icon: Printer },
+    { id: 3, nombre: 'Monitor LED 24"', unidades: 32, ventas: 112000.00, icon: Monitor },
+    { id: 4, nombre: 'Teclado Inalámbrico', unidades: 110, ventas: 55000.00, icon: Keyboard },
+    { id: 5, nombre: 'Silla Ejecutiva', unidades: 28, ventas: 49000.00, icon: Armchair },
+  ];
+
+  const ultimasVentas = [
+    { num: 'FV-0001456', cliente: 'Inversiones Global, C.A.', total: 86700.00, estado: 'Pagada' },
+    { num: 'FV-0001455', cliente: 'Comercial Andina, C.A.', total: 42350.00, estado: 'Pagada' },
+    { num: 'FV-0001454', cliente: 'Tecnología del Centro, C.A.', total: 123980.00, estado: 'Pendiente' },
+    { num: 'FV-0001453', cliente: 'Servicios Integrales, C.A.', total: 37200.00, estado: 'Pagada' },
+    { num: 'FV-0001452', cliente: 'Distribuidora Los Andes, C.A.', total: 68500.00, estado: 'Pendiente' },
+  ];
 
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto">
-      {/* Encabezado del Dashboard exacto al diseño del PDF */}
-      <div className="bg-sd-obsidian text-white rounded-2xl p-5 border border-sd-charcoal shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center space-x-2.5">
-            <img 
-              src="/logo.png" 
-              alt="SD BIZ CONTROL" 
-              className="w-8 h-8 object-contain rounded-md shadow-md drop-shadow-[0_0_8px_rgba(2,95,245,0.4)]" 
-            />
+    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto font-sans">
+      {/* Título de la Sección con Selectores (Fiel a Imagen 4) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center space-x-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
+            <Home className="w-5 h-5" />
+          </div>
+          <div>
             <h1 className="text-xl md:text-2xl font-black text-white tracking-tight">
-              ERP FACTURACIÓN
+              Dashboard Gerencial
             </h1>
+            <p className="text-xs text-slate-400">
+              Resumen general de la operación empresarial
+            </p>
           </div>
-          <p className="text-xs text-sd-silver mt-1">
-            Panel administrativo y comercial · <span className="text-sd-cyan font-bold">{empresa.razonSocial}</span> (RIF: {empresa.rif})
-          </p>
         </div>
 
-        {/* Selector de Período: Hoy, Semana, Mes, Año */}
-        <div className="flex items-center bg-sd-charcoal/80 p-1 rounded-xl border border-sd-metallic/40 text-xs font-semibold">
-          {(['hoy', 'semana', 'mes', 'ano'] as const).map((p) => (
-            <button
-              key={p}
-              onClick={() => setPeriodo(p)}
-              className={`px-3 py-1.5 rounded-lg transition-all capitalize ${
-                periodo === p
-                  ? 'bg-sd-electric text-white shadow-md'
-                  : 'text-sd-silver hover:text-white'
-              }`}
+        {/* Filtros de Fecha Fieles a Imagen 4 */}
+        <div className="flex items-center space-x-2 self-start sm:self-auto text-xs">
+          <div className="flex items-center space-x-1.5 bg-[#071329] border border-cyan-500/30 px-3 py-2 rounded-xl text-slate-300">
+            <span>Período:</span>
+            <select
+              value={periodo}
+              onChange={(e) => setPeriodo(e.target.value)}
+              aria-label="Seleccionar período del dashboard"
+              className="bg-transparent font-bold text-cyan-300 focus:outline-none cursor-pointer"
             >
-              {p === 'ano' ? 'Año' : p}
-            </button>
-          ))}
-        </div>
-      </div>
+              <option value="Mes actual" className="bg-[#050e21]">Mes actual</option>
+              <option value="Semana actual" className="bg-[#050e21]">Semana actual</option>
+              <option value="Año 2026" className="bg-[#050e21]">Año 2026</option>
+            </select>
+          </div>
 
-      {/* Tarjetas Principales de Indicadores (Fieles a Página 2 del PDF) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Ventas Totales */}
-        <div className="bg-white dark:bg-sd-obsidian p-5 rounded-2xl border border-slate-200 dark:border-sd-charcoal shadow-sm">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-sd-silver">
-            <span className="flex items-center space-x-1.5">
-              <ShoppingCart className="w-4 h-4 text-sd-electric" />
-              <span>Ventas totales</span>
-            </span>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-slate-900 dark:text-white">
-              ${ventasTotalesUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-            <div className="text-xs font-bold text-slate-500 dark:text-sd-steel mt-0.5">
-              Bs. {ventasTotalesVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        </div>
-
-        {/* Compras Totales */}
-        <div className="bg-white dark:bg-sd-obsidian p-5 rounded-2xl border border-slate-200 dark:border-sd-charcoal shadow-sm">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-sd-silver">
-            <span className="flex items-center space-x-1.5">
-              <Truck className="w-4 h-4 text-sd-steel" />
-              <span>Compras totales</span>
-            </span>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-slate-900 dark:text-white">
-              ${comprasTotalesUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-            <div className="text-xs font-bold text-slate-500 dark:text-sd-steel mt-0.5">
-              Bs. {comprasTotalesVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        </div>
-
-        {/* Utilidad Bruta */}
-        <div className="bg-white dark:bg-sd-obsidian p-5 rounded-2xl border border-slate-200 dark:border-sd-charcoal shadow-sm">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-sd-silver">
-            <span className="flex items-center space-x-1.5">
-              <ArrowUpRight className="w-4 h-4 text-emerald-500" />
-              <span>Utilidad bruta</span>
-            </span>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-              ${utilidadBrutaUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-            <div className="text-xs font-bold text-slate-500 dark:text-sd-steel mt-0.5">
-              Bs. {utilidadBrutaVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        </div>
-
-        {/* Cuentas por Cobrar */}
-        <div className="bg-white dark:bg-sd-obsidian p-5 rounded-2xl border border-slate-200 dark:border-sd-charcoal shadow-sm">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-sd-silver">
-            <span className="flex items-center space-x-1.5">
-              <Clock className="w-4 h-4 text-sd-cyan" />
-              <span>Cuentas por cobrar</span>
-            </span>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-slate-900 dark:text-white">
-              ${cuentasPorCobrarUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-            <div className="text-xs font-bold text-slate-500 dark:text-sd-steel mt-0.5">
-              Bs. {cuentasPorCobrarVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
+          <div className="flex items-center space-x-2 bg-[#071329] border border-cyan-500/30 px-3 py-2 rounded-xl text-slate-300 font-mono">
+            <Calendar className="w-3.5 h-3.5 text-cyan-400" />
+            <span>01/11/2026 - 30/11/2026</span>
           </div>
         </div>
       </div>
 
-      {/* Gráfico de Comportamiento Comercial y Control Administrativo (Página 3 del PDF) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Gráfico de Barras: Ventas (#025FF5) vs Compras (#89898A) */}
-        <div className="lg:col-span-2 bg-white dark:bg-sd-obsidian p-5 rounded-2xl border border-slate-200 dark:border-sd-charcoal shadow-sm">
+      {/* 5 Tarjetas Superiores KPI Fieles a Imagen 4 */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        {/* Card 1: Ventas (Azul Eléctrico) */}
+        <div className="bg-gradient-to-br from-[#0c408f] via-[#093275] to-[#062052] p-4 rounded-2xl border border-blue-400/30 shadow-lg relative overflow-hidden group">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-blue-200">Ventas</span>
+            <div className="w-9 h-9 rounded-xl bg-blue-500/30 flex items-center justify-center text-cyan-300">
+              <ShoppingCart className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2">
+            <span className="text-xl font-black text-white font-mono block">
+              Bs. 1.482.560,00
+            </span>
+            <span className="text-[11px] font-bold text-emerald-400 flex items-center mt-1">
+              ▲ +12,6% <span className="text-blue-200 font-normal ml-1">vs. mes anterior</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Card 2: Compras (Verde Azulado) */}
+        <div className="bg-gradient-to-br from-[#075e54] via-[#054b43] to-[#03332d] p-4 rounded-2xl border border-emerald-400/30 shadow-lg relative overflow-hidden group">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-emerald-200">Compras</span>
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/30 flex items-center justify-center text-emerald-300">
+              <ShoppingBag className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2">
+            <span className="text-xl font-black text-white font-mono block">
+              Bs. 987.350,00
+            </span>
+            <span className="text-[11px] font-bold text-emerald-400 flex items-center mt-1">
+              ▲ +8,4% <span className="text-emerald-200 font-normal ml-1">vs. mes anterior</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Card 3: Utilidad Bruta (Púrpura) */}
+        <div className="bg-gradient-to-br from-[#5b21b6] via-[#4c1d95] to-[#341169] p-4 rounded-2xl border border-purple-400/30 shadow-lg relative overflow-hidden group">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-purple-200">Utilidad Bruta</span>
+            <div className="w-9 h-9 rounded-xl bg-purple-500/30 flex items-center justify-center text-purple-300">
+              <BarChart2 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2">
+            <span className="text-xl font-black text-white font-mono block">
+              Bs. 495.210,00
+            </span>
+            <span className="text-[11px] font-bold text-emerald-400 flex items-center mt-1">
+              ▲ +18,9% <span className="text-purple-200 font-normal ml-1">vs. mes anterior</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Card 4: Clientes (Naranja Ámbar) */}
+        <div className="bg-gradient-to-br from-[#92400e] via-[#78350f] to-[#512308] p-4 rounded-2xl border border-amber-400/30 shadow-lg relative overflow-hidden group">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-amber-200">Clientes</span>
+            <div className="w-9 h-9 rounded-xl bg-amber-500/30 flex items-center justify-center text-amber-300">
+              <Users className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2">
+            <span className="text-2xl font-black text-white font-mono block">
+              256
+            </span>
+            <span className="text-[11px] font-bold text-emerald-400 flex items-center mt-1">
+              ▲ +6,2% <span className="text-amber-200 font-normal ml-1">nuevos</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Card 5: Inventario Valor (Cian / Azul) */}
+        <div className="bg-gradient-to-br from-[#0e7490] via-[#155e75] to-[#083344] p-4 rounded-2xl border border-cyan-400/30 shadow-lg relative overflow-hidden group">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-cyan-200">Inventario (Valor)</span>
+            <div className="w-9 h-9 rounded-xl bg-cyan-500/30 flex items-center justify-center text-cyan-300">
+              <Package className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2">
+            <span className="text-xl font-black text-white font-mono block">
+              Bs. 3.721.980,00
+            </span>
+            <span className="text-[11px] font-bold text-cyan-300 flex items-center mt-1">
+              8.462 <span className="text-cyan-200 font-normal ml-1">productos</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Fila Central: Gráficos de Ventas vs Compras + Composición Inventario + Indicadores Financieros */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Gráfico 1: Ventas vs. Compras (5 Columnas) */}
+        <div className="lg:col-span-5 bg-[#071329] p-5 rounded-2xl border border-cyan-500/20 shadow-md">
           <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                Comportamiento comercial
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-sd-silver">
-                Comparativa de Ventas vs Compras (Primer Semestre)
-              </p>
-            </div>
-            <div className="flex items-center space-x-3 text-xs font-bold">
+            <h3 className="font-extrabold text-sm text-white">
+              Ventas vs. Compras
+            </h3>
+            <div className="flex items-center space-x-3 text-[11px] font-semibold text-slate-300">
               <span className="flex items-center space-x-1">
-                <span className="w-3 h-3 rounded-sm bg-sd-electric inline-block" />
-                <span className="text-slate-600 dark:text-sd-silver">Ventas</span>
+                <span className="w-2.5 h-2.5 rounded-full bg-cyan-400" />
+                <span>Ventas</span>
               </span>
               <span className="flex items-center space-x-1">
-                <span className="w-3 h-3 rounded-sm bg-sd-steel inline-block" />
-                <span className="text-slate-600 dark:text-sd-silver">Compras</span>
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
+                <span>Compras</span>
               </span>
             </div>
           </div>
 
-          <div className="h-72 w-full">
+          <div className="h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartDataMonthly} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                <XAxis dataKey="mes" stroke="#89898A" tick={{ fontSize: 12, fill: '#89898A' }} />
-                <YAxis stroke="#89898A" tick={{ fontSize: 11, fill: '#89898A' }} tickFormatter={(v) => `$${v/1000}k`} />
+              <AreaChart data={salesVsPurchasesData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="areaVentas" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#05e4fd" stopOpacity={0.35}/>
+                    <stop offset="95%" stopColor="#05e4fd" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
+                <XAxis dataKey="mes" stroke="#64748b" tick={{ fontSize: 10 }} />
+                <YAxis stroke="#64748b" tick={{ fontSize: 10 }} tickFormatter={(v) => `${v/1000}k`} />
                 <Tooltip 
-                  formatter={(val: any) => [`$${Number(val).toLocaleString()}`, '']}
-                  contentStyle={{ backgroundColor: '#05050B', borderColor: '#313131', borderRadius: '12px', color: '#fff', fontSize: '12px' }}
+                  formatter={(val: any) => [`Bs. ${Number(val).toLocaleString()}`, '']}
+                  contentStyle={{ backgroundColor: '#030917', borderColor: '#06b6d4', borderRadius: '10px', fontSize: '11px' }}
                 />
-                <Bar dataKey="ventas" name="Ventas" fill="#025FF5" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="compras" name="Compras" fill="#89898A" radius={[6, 6, 0, 0]} />
-              </BarChart>
+                <Area type="monotone" dataKey="ventas" stroke="#05e4fd" strokeWidth={2.5} fill="url(#areaVentas)" />
+                <Area type="monotone" dataKey="compras" stroke="#94a3b8" strokeWidth={1.8} fillOpacity={0} />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Control Administrativo (Página 3 del PDF) */}
-        <div className="bg-white dark:bg-sd-obsidian p-5 rounded-2xl border border-slate-200 dark:border-sd-charcoal shadow-sm flex flex-col justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-4">
-              Control administrativo
-            </h2>
-            <div className="space-y-3.5">
-              {/* Facturas pendientes de cobro */}
-              <div 
-                onClick={() => onNavigateTab('finance')}
-                className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-sd-charcoal/50 hover:bg-slate-100 dark:hover:bg-sd-charcoal cursor-pointer transition-colors border border-slate-100 dark:border-sd-charcoal"
-              >
-                <div className="flex items-center space-x-2.5 text-xs text-slate-700 dark:text-sd-pearl">
-                  <Receipt className="w-4 h-4 text-sd-sky" />
-                  <span>Facturas pendientes de cobro</span>
-                </div>
-                <span className="font-extrabold text-sm text-slate-900 dark:text-white px-2 py-0.5 rounded bg-sd-electric/10 text-sd-electric">
-                  18
-                </span>
-              </div>
-
-              {/* Productos con stock mínimo */}
-              <div 
-                onClick={() => onNavigateTab('inventory')}
-                className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-sd-charcoal/50 hover:bg-slate-100 dark:hover:bg-sd-charcoal cursor-pointer transition-colors border border-slate-100 dark:border-sd-charcoal"
-              >
-                <div className="flex items-center space-x-2.5 text-xs text-slate-700 dark:text-sd-pearl">
-                  <Package className="w-4 h-4 text-amber-500" />
-                  <span>Productos con stock mínimo</span>
-                </div>
-                <span className="font-extrabold text-sm text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded bg-amber-500/10">
-                  7
-                </span>
-              </div>
-
-              {/* Pagos a proveedores próximos */}
-              <div 
-                onClick={() => onNavigateTab('purchases')}
-                className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-sd-charcoal/50 hover:bg-slate-100 dark:hover:bg-sd-charcoal cursor-pointer transition-colors border border-slate-100 dark:border-sd-charcoal"
-              >
-                <div className="flex items-center space-x-2.5 text-xs text-slate-700 dark:text-sd-pearl">
-                  <Truck className="w-4 h-4 text-sd-cyan" />
-                  <span>Pagos a proveedores próximos</span>
-                </div>
-                <span className="font-extrabold text-sm text-slate-900 dark:text-white px-2 py-0.5 rounded bg-sd-cyan/10 text-sd-cyan">
-                  5
-                </span>
-              </div>
-
-              {/* Documentos fiscales por conciliar */}
-              <div 
-                onClick={() => onNavigateTab('fiscal')}
-                className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-sd-charcoal/50 hover:bg-slate-100 dark:hover:bg-sd-charcoal cursor-pointer transition-colors border border-slate-100 dark:border-sd-charcoal"
-              >
-                <div className="flex items-center space-x-2.5 text-xs text-slate-700 dark:text-sd-pearl">
-                  <Scale className="w-4 h-4 text-rose-500" />
-                  <span>Documentos fiscales por conciliar</span>
-                </div>
-                <span className="font-extrabold text-sm text-rose-600 dark:text-rose-400 px-2 py-0.5 rounded bg-rose-500/10">
-                  3
-                </span>
+        {/* Gráfico 2: Composición de Inventario Donut (4 Columnas) */}
+        <div className="lg:col-span-4 bg-[#071329] p-5 rounded-2xl border border-cyan-500/20 shadow-md">
+          <h3 className="font-extrabold text-sm text-white mb-2">
+            Composición de Inventario
+          </h3>
+          <div className="flex flex-col sm:flex-row items-center justify-between">
+            {/* Donut con Total en el Centro */}
+            <div className="relative w-40 h-40">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={inventoryCategoryData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={45}
+                    outerRadius={65}
+                    paddingAngle={3}
+                    dataKey="value"
+                  >
+                    {inventoryCategoryData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span className="text-base font-black text-white font-mono leading-none">8.462</span>
+                <span className="text-[9px] text-slate-400 uppercase mt-0.5 font-bold">Productos</span>
               </div>
             </div>
-          </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-sd-charcoal flex items-center justify-between text-xs">
-            <span className="text-slate-500 dark:text-sd-silver">Estado SENIAT:</span>
-            <span className="text-emerald-500 font-bold flex items-center">
-              <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Al día
-            </span>
+            {/* Leyenda */}
+            <div className="space-y-1.5 text-[11px] w-full sm:w-auto mt-2 sm:mt-0 font-medium text-slate-300">
+              {inventoryCategoryData.map((item, idx) => (
+                <div key={idx} className="flex items-center justify-between space-x-3">
+                  <span className="flex items-center space-x-1.5">
+                    <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
+                    <span>{item.name}</span>
+                  </span>
+                  <span className="font-bold text-white font-mono">{item.value}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Lista 3: Indicadores Financieros (3 Columnas) */}
+        <div className="lg:col-span-3 bg-[#071329] p-5 rounded-2xl border border-cyan-500/20 shadow-md flex flex-col justify-between">
+          <h3 className="font-extrabold text-sm text-white mb-3">
+            Indicadores Financieros
+          </h3>
+
+          <div className="space-y-3 text-xs">
+            {/* CxC */}
+            <div className="flex items-center justify-between p-2 rounded-xl bg-[#0b1a38] border border-cyan-500/20">
+              <div className="flex items-center space-x-2">
+                <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400">
+                  <FileText className="w-3.5 h-3.5" />
+                </div>
+                <span className="text-slate-300 font-semibold">Cuentas por Cobrar</span>
+              </div>
+              <span className="font-bold text-emerald-400 font-mono">Bs. 642.300,00</span>
+            </div>
+
+            {/* CxP */}
+            <div className="flex items-center justify-between p-2 rounded-xl bg-[#0b1a38] border border-cyan-500/20">
+              <div className="flex items-center space-x-2">
+                <div className="p-1.5 rounded-lg bg-rose-500/20 text-rose-400">
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                </div>
+                <span className="text-slate-300 font-semibold">Cuentas por Pagar</span>
+              </div>
+              <span className="font-bold text-rose-400 font-mono">Bs. 428.790,00</span>
+            </div>
+
+            {/* Caja y Bancos */}
+            <div className="flex items-center justify-between p-2 rounded-xl bg-[#0b1a38] border border-cyan-500/20">
+              <div className="flex items-center space-x-2">
+                <div className="p-1.5 rounded-lg bg-blue-500/20 text-cyan-400">
+                  <Building2 className="w-3.5 h-3.5" />
+                </div>
+                <span className="text-slate-300 font-semibold">Caja y Bancos</span>
+              </div>
+              <span className="font-bold text-cyan-300 font-mono">Bs. 1.186.450,00</span>
+            </div>
+
+            {/* Flujo del Mes */}
+            <div className="flex items-center justify-between p-2 rounded-xl bg-[#0b1a38] border border-cyan-500/20">
+              <div className="flex items-center space-x-2">
+                <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400">
+                  <TrendingUp className="w-3.5 h-3.5" />
+                </div>
+                <span className="text-slate-300 font-semibold">Flujo del Mes</span>
+              </div>
+              <span className="font-bold text-emerald-400 font-mono">Bs. 257.660,00</span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Accesos Rápidos Operativos */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <button
-          onClick={() => onNavigateTab('sales')}
-          className="p-3.5 bg-sd-midnight hover:bg-sd-royal text-white rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-md"
-        >
-          <Receipt className="w-4 h-4 text-sd-cyan" />
-          <span>Emitir Factura Legal</span>
-        </button>
+      {/* Fila Inferior: Productos Más Vendidos + Últimas Ventas + Alertas y Tareas */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Productos Más Vendidos (4 Columnas) */}
+        <div className="lg:col-span-4 bg-[#071329] p-5 rounded-2xl border border-cyan-500/20 shadow-md">
+          <h3 className="font-extrabold text-sm text-white mb-3">
+            Productos Más Vendidos
+          </h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-[10px] uppercase text-slate-400 border-b border-cyan-500/20">
+                <tr>
+                  <th className="py-2">#</th>
+                  <th className="py-2">Producto</th>
+                  <th className="py-2 text-center">Unidades</th>
+                  <th className="py-2 text-right">Ventas (Bs.)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-cyan-500/10 text-slate-300 font-medium">
+                {topProducts.map((p) => {
+                  const Icon = p.icon;
+                  return (
+                    <tr key={p.id} className="hover:bg-[#0c1c3f]/40">
+                      <td className="py-2 text-slate-500 font-bold">{p.id}</td>
+                      <td className="py-2 flex items-center space-x-2 text-white">
+                        <Icon className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                        <span className="truncate max-w-[120px]">{p.nombre}</span>
+                      </td>
+                      <td className="py-2 text-center font-mono font-bold">{p.unidades}</td>
+                      <td className="py-2 text-right font-mono font-bold text-cyan-400">
+                        {p.ventas.toLocaleString('es-VE', { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-        <button
-          onClick={() => onNavigateTab('pos')}
-          className="p-3.5 bg-sd-electric hover:bg-blue-600 text-white rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-md"
-        >
-          <ShoppingCart className="w-4 h-4 text-white" />
-          <span>Abrir POS Rápido</span>
-        </button>
+        {/* Últimas Ventas (5 Columnas) */}
+        <div className="lg:col-span-5 bg-[#071329] p-5 rounded-2xl border border-cyan-500/20 shadow-md">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-extrabold text-sm text-white">
+              Últimas Ventas
+            </h3>
+            <button 
+              onClick={() => onNavigateTab('sales')}
+              className="text-xs text-cyan-400 hover:text-cyan-300 font-bold flex items-center space-x-1"
+            >
+              <span>Ver todas</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
-        <button
-          onClick={() => onNavigateTab('inventory')}
-          className="p-3.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-md"
-        >
-          <Package className="w-4 h-4 text-sd-cyanPastel" />
-          <span>Consultar Kardex</span>
-        </button>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-[10px] uppercase text-slate-400 border-b border-cyan-500/20">
+                <tr>
+                  <th className="py-2">N.° Factura</th>
+                  <th className="py-2">Cliente</th>
+                  <th className="py-2 text-right">Total (Bs.)</th>
+                  <th className="py-2 text-center">Estado</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-cyan-500/10 text-slate-300 font-medium">
+                {ultimasVentas.map((v, idx) => (
+                  <tr key={idx} className="hover:bg-[#0c1c3f]/40">
+                    <td className="py-2 font-mono font-bold text-cyan-300">{v.num}</td>
+                    <td className="py-2 text-white truncate max-w-[140px]">{v.cliente}</td>
+                    <td className="py-2 text-right font-mono font-bold text-white">
+                      {v.total.toLocaleString('es-VE', { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-2 text-center">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        v.estado === 'Pagada'
+                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                          : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                      }`}>
+                        {v.estado}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-        <button
-          onClick={() => onNavigateTab('fiscal')}
-          className="p-3.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-md"
-        >
-          <Scale className="w-4 h-4 text-amber-400" />
-          <span>Libros Fiscales</span>
-        </button>
+        {/* Alertas y Tareas con badge 3 (3 Columnas) */}
+        <div className="lg:col-span-3 bg-[#071329] p-5 rounded-2xl border border-cyan-500/20 shadow-md">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-extrabold text-sm text-white">
+              Alertas y Tareas
+            </h3>
+            <span className="w-5 h-5 rounded-full bg-rose-500 text-white font-extrabold text-[10px] flex items-center justify-center">
+              3
+            </span>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div className="p-2.5 rounded-xl bg-[#0b1a38] border border-rose-500/30 hover:border-rose-500/60 cursor-pointer flex items-center justify-between text-slate-200">
+              <div className="flex items-center space-x-2.5">
+                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
+                <span>5 facturas vencidas por cobrar</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-[#0b1a38] border border-amber-500/30 hover:border-amber-500/60 cursor-pointer flex items-center justify-between text-slate-200">
+              <div className="flex items-center space-x-2.5">
+                <Package className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>7 productos con stock mínimo</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-[#0b1a38] border border-cyan-500/30 hover:border-cyan-500/60 cursor-pointer flex items-center justify-between text-slate-200">
+              <div className="flex items-center space-x-2.5">
+                <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>3 pagos a proveedores próximos</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-[#0b1a38] border border-purple-500/30 hover:border-purple-500/60 cursor-pointer flex items-center justify-between text-slate-200">
+              <div className="flex items-center space-x-2.5">
+                <Percent className="w-4 h-4 text-purple-400 shrink-0" />
+                <span>Declaración de IVA (vence en 5 días)</span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

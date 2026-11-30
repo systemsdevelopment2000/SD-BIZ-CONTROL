@@ -22,6 +22,8 @@ import { PurchasesScreen } from './components/purchases/PurchasesScreen';
 import { FiscalManager } from './components/fiscal/FiscalManager';
 import { FinanceScreen } from './components/finance/FinanceScreen';
 import { AccountingScreen } from './components/accounting/AccountingScreen';
+import { ClientsScreen } from './components/clients/ClientsScreen';
+import { ReportsScreen } from './components/reports/ReportsScreen';
 import { HelpCenter } from './components/help/HelpCenter';
 import { checkSupabaseConnection } from './services/supabaseClient';
 import { LoginScreen } from './components/auth/LoginScreen';
@@ -289,6 +291,19 @@ export const App: React.FC = () => {
             <AccountingScreen
               empresa={empresaActiva}
               asientos={asientos}
+              tasaBCV={tasaBCV}
+            />
+          )}
+
+          {activeTab === 'clients' && (
+            <ClientsScreen
+              empresa={empresaActiva}
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <ReportsScreen
+              empresa={empresaActiva}
               tasaBCV={tasaBCV}
             />
           )}
