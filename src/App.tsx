@@ -1,0 +1,256 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  EMPRESAS_DEMO, 
+  SUCURSALES_DEMO, 
+  ALMACENES_DEMO, 
+  CLIENTES_DEMO, 
+  PROVEEDORES_DEMO, 
+  PRODUCTOS_DEMO, 
+  FACTURAS_VENTA_DEMO, 
+  KARDEX_DEMO, 
+  ASIENTOS_DEMO 
+} from './services/mockData';
+import { getTasaVigenteBCV } from './services/bcvService';
+import { Empresa, Sucursal, FacturaVenta, Producto, MovimientoKardex, AsientoContable } from './types';
+import { Navbar } from './components/layout/Navbar';
+import { Sidebar, TabType } from './components/layout/Sidebar';
+import { Dashboard } from './components/dashboard/Dashboard';
+import { InvoiceScreen } from './components/sales/InvoiceScreen';
+import { PosScreen } from './components/pos/PosScreen';
+import { InventoryScreen } from './components/inventory/InventoryScreen';
+import { PurchasesScreen } from './components/purchases/PurchasesScreen';
+import { FiscalManager } from './components/fiscal/FiscalManager';
+import { FinanceScreen } from './components/finance/FinanceScreen';
+import { AccountingScreen } from './components/accounting/AccountingScreen';
+import { HelpCenter } from './components/help/HelpCenter';
+import { checkSupabaseConnection } from './services/supabaseClient';
+
+export const App: React.FC = () => {
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+
+  // Estado Central del ERP
+  const [empresas] = useState<Empresa[]>(EMPRESAS_DEMO);
+  const [empresaActiva, setEmpresaActiva] = useState<Empresa>(EMPRESAS_DEMO[0]);
+  const [sucursales] = useState<Sucursal[]>(SUCURSALES_DEMO);
+  const [sucursalActiva, setSucursalActiva] = useState<Sucursal>(SUCURSALES_DEMO[0]);
+  const [tasaBCV] = useState(getTasaVigenteBCV());
+
+  const [clientes, setClientes] = useState(CLIENTES_DEMO);
+  const [proveedores, setProveedores] = useState(PROVEEDORES_DEMO);
+  const [productos, setProductos] = useState<Producto[]>(PRODUCTOS_DEMO);
+  const [facturas, setFacturas] = useState<FacturaVenta[]>(FACTURAS_VENTA_DEMO);
+  const [kardex, setKardex] = useState<MovimientoKardex[]>(KARDEX_DEMO);
+  const [asientos, setAsientos] = useState<AsientoContable[]>(ASIENTOS_DEMO);
+
+  // Manejo de clase dark en <html>
+  useEffect(() => {
+    if (isDarkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [isDarkMode]);
+
+  // Verificar conexión Supabase al cargar
+  useEffect(() => {
+    checkSupabaseConnection().then(res => {
+      console.log('Supabase Health:', res.message);
+    });
+  }, []);
+
+  // Función atómica cuando se emite una factura (Impacta Ventas, Inventario, CxC y Contabilidad)
+  const handleNuevaFactura = (nuevaFactura: FacturaVenta) => {
+    // 1. Agregar a Facturas
+    setFacturas([nuevaFactura, ...facturas]);
+
+    // 2. Descontar Inventario y generar Kardex
+    const nuevosKardex: MovimientoKardex[] = [];
+    const productosActualizados = productos.map(prod => {
+      const linea = nuevaFactura.detalles.find(d => d.productoId === prod.id);
+      if (linea && prod.tipoProducto === 'BIEN') {
+        const cant = linea.cantidad;
+        const existAnterior = prod.stockActual;
+        const existPosterior = Math.max(0, existAnterior - cant);
+
+        nuevosKardex.push({
+          id: `kdx-${Date.now()}-${prod.id}`,
+          fechaHora: `${nuevaFactura.fechaEmision} ${nuevaFactura.horaEmision}`,
+          productoId: prod.id,
+          almacenId: 'alm-001',
+          tipoMovimiento: 'SALIDA_VENTA',
+          cantidad: cant,
+          costoUnitarioUSD: prod.costoPromedioUSD,
+          costoTotalUSD: cant * prod.costoPromedioUSD,
+          existenciaAnterior: existAnterior,
+          existenciaPosterior: existPosterior,
+          documentoTipo: 'FACTURA_VENTA',
+          documentoNumero: `${nuevaFactura.serie}-${nuevaFactura.numeroFactura}`,
+          usuario: 'Carlos Mendoza'
+        });
+
+        return { ...prod, stockActual: existPosterior };
+      }
+      return prod;
+    });
+
+    setProductos(productosActualizados);
+    if (nuevosKardex.length > 0) {
+      setKardex([...nuevosKardex, ...kardex]);
+    }
+
+    // 3. Generar Asiento Contable Automático en Partida Doble
+    const astNumero = `AST-${Date.now().toString().slice(-6)}`;
+    const nuevoAsiento: AsientoContable = {
+      id: `ast-${Date.now()}`,
+      numeroAsiento: astNumero,
+      fecha: nuevaFactura.fechaEmision,
+      descripcion: `Facturación Fiscal N° ${nuevaFactura.serie}-${nuevaFactura.numeroFactura} (${nuevaFactura.cliente.razonSocial})`,
+      origen: 'FACTURA_VENTA',
+      lineas: [
+        {
+          cuentaCodigo: nuevaFactura.condicionPago === 'CONTADO' ? '1.1.01.02.001' : '1.1.02.01.001',
+          cuentaNombre: nuevaFactura.condicionPago === 'CONTADO' ? 'Caja Divisas / Bancos' : 'Cuentas por Cobrar Clientes',
+          debeUSD: nuevaFactura.totalFacturaUSD,
+          haberUSD: 0,
+          debeVES: nuevaFactura.totalFacturaVES,
+          haberVES: 0
+        },
+        {
+          cuentaCodigo: '4.1.01.01.001',
+          cuentaNombre: 'Ventas de Mercancías Gravadas 16%',
+          debeUSD: 0,
+          haberUSD: nuevaFactura.baseImponibleGeneralUSD,
+          debeVES: 0,
+          haberVES: nuevaFactura.baseImponibleGeneralUSD * nuevaFactura.tasaBCVAplicada
+        },
+        {
+          cuentaCodigo: '2.1.03.01.001',
+          cuentaNombre: 'Débito Fiscal IVA por Enterar (16%)',
+          debeUSD: 0,
+          haberUSD: nuevaFactura.montoIVAGeneralUSD,
+          debeVES: 0,
+          haberVES: nuevaFactura.montoIVAGeneralUSD * nuevaFactura.tasaBCVAplicada
+        }
+      ],
+      totalDebeUSD: nuevaFactura.totalFacturaUSD,
+      totalHaberUSD: nuevaFactura.totalFacturaUSD,
+      totalDebeVES: nuevaFactura.totalFacturaVES,
+      totalHaberVES: nuevaFactura.totalFacturaVES
+    };
+
+    setAsientos([nuevoAsiento, ...asientos]);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-sd-obsidian text-slate-800 dark:text-sd-pearl font-sans transition-colors">
+      {/* Barra de Navegación Superior */}
+      <Navbar
+        empresas={empresas}
+        empresaActiva={empresaActiva}
+        onSelectEmpresa={setEmpresaActiva}
+        sucursales={sucursales}
+        sucursalActiva={sucursalActiva}
+        onSelectSucursal={setSucursalActiva}
+        tasaBCV={tasaBCV}
+        isDarkMode={isDarkMode}
+        toggleDarkMode={() => setIsDarkMode(!isDarkMode)}
+        onOpenHelp={() => setActiveTab('help')}
+      />
+
+      <div className="flex-1 flex overflow-hidden">
+        {/* Menú Lateral Plegable */}
+        <Sidebar
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          isCollapsed={isSidebarCollapsed}
+          setIsCollapsed={setIsSidebarCollapsed}
+        />
+
+        {/* Área Principal de Contenido */}
+        <main className="flex-1 overflow-y-auto">
+          {activeTab === 'dashboard' && (
+            <Dashboard
+              empresa={empresaActiva}
+              facturas={facturas}
+              tasaBCV={tasaBCV}
+              onNavigateTab={setActiveTab}
+            />
+          )}
+
+          {activeTab === 'sales' && (
+            <InvoiceScreen
+              empresa={empresaActiva}
+              clientes={clientes}
+              productos={productos}
+              facturas={facturas}
+              onEmitirFactura={handleNuevaFactura}
+              tasaBCV={tasaBCV}
+            />
+          )}
+
+          {activeTab === 'pos' && (
+            <PosScreen
+              empresa={empresaActiva}
+              productos={productos}
+              clientes={clientes}
+              tasaBCV={tasaBCV}
+              onCompletarVentaPOS={handleNuevaFactura}
+            />
+          )}
+
+          {activeTab === 'inventory' && (
+            <InventoryScreen
+              productos={productos}
+              almacenes={ALMACENES_DEMO}
+              kardex={kardex}
+              tasaBCV={tasaBCV}
+              onCrearProducto={(nuevo) => setProductos([nuevo, ...productos])}
+            />
+          )}
+
+          {activeTab === 'purchases' && (
+            <PurchasesScreen
+              empresa={empresaActiva}
+              proveedores={proveedores}
+              tasaBCV={tasaBCV}
+            />
+          )}
+
+          {activeTab === 'fiscal' && (
+            <FiscalManager
+              empresa={empresaActiva}
+              facturasVenta={facturas}
+              facturasCompra={[]}
+              tasaBCV={tasaBCV}
+            />
+          )}
+
+          {activeTab === 'finance' && (
+            <FinanceScreen
+              empresa={empresaActiva}
+              clientes={clientes}
+              proveedores={proveedores}
+              tasaBCV={tasaBCV}
+            />
+          )}
+
+          {activeTab === 'accounting' && (
+            <AccountingScreen
+              empresa={empresaActiva}
+              asientos={asientos}
+              tasaBCV={tasaBCV}
+            />
+          )}
+
+          {activeTab === 'help' && (
+            <HelpCenter tasaBCV={tasaBCV.tasa} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+};
+
+export default App;

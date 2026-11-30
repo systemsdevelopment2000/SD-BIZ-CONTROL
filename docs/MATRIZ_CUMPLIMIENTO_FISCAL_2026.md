@@ -1,0 +1,30 @@
+# MATRIZ DE CUMPLIMIENTO NORMATIVO FISCAL VENEZOLANO — SENIAT
+### Sistema ERP SD-BIZ-CONTROL
+*Vigencia y evaluación legal actualizada al 30 de noviembre de 2026*
+
+---
+
+## 1. INTRODUCCIÓN Y MARCO DE APLICACIÓN
+
+Esta matriz constituye la base regulatoria para la arquitectura de datos, validaciones y motores de cálculo del sistema ERP **SD-BIZ-CONTROL**. Establece la correlación directa entre cada disposición legal de la República Bolivariana de Venezuela y el comportamiento programado en el software.
+
+Principio rector: **Versionado estricto por fechas de vigencia y no alterabilidad de documentos históricos.**
+
+---
+
+## 2. MATRIZ NORMATIVA DETALLADA
+
+| N° | Base Legal / Gaceta | Instrumento Normativo | Artículos | Hecho Imponible / Obligación Legal | Vigencia Operativa | Tratamiento en el ERP SD-BIZ-CONTROL |
+|:---|:---|:---|:---|:---|:---|:---|
+| 1 | **G.O. 43.484 (21/10/2026)** | **Providencia SNAT/2026/00093** | Arts. 1-64 | Nueva normativa general para la emisión de facturas y otros documentos. Establece las especificaciones para medios digitales, requisitos de datos obligatorios y protocolos de contingencia. | **19/04/2027** *(180 días continuos post-publicación)* | **Modo Transición Versionado:** El software opera bajo la Prov. 00071/0141 actual y tiene parametrizado el disparador de fecha (19/04/2027) para activar los nuevos requisitos de formato digital, código QR de verificación y campos extendidos sin alterar las facturas previas. |
+| 2 | **G.O. 43.485 (22/10/2026)** | **Providencia SNAT/2026/00099** | Arts. 1-28 | Designación y deberes formales de Sujetos Pasivos Especiales (SPE). Criterios de ingresos y calificación formal notificada. | Vigente inmediata | Flag `es_sujeto_pasivo_especial` con número y fecha de notificación. Habilita automáticamente módulos de Retención de IVA, Retención de ISLR y Percepción de IGTF. |
+| 3 | **G.O. 43.435 (12/08/2026)** | **Providencia SNAT/2026/00084** | Arts. 1-12 | Deroga expresamente la Providencia SNAT/2024/000121. Nuevos lineamientos para sistemas informáticos de facturación, trazabilidad y registro. | Vigente inmediata | Inmutabilidad de facturas timbradas. Trazabilidad completa mediante hash SHA-256 en logs de auditoría. Ningún documento emitido puede ser eliminado ni modificado en base de datos. |
+| 4 | **G.O. 42.844 (21/03/2024)** | **Providencia SNAT/2024/000102** | Arts. 1-22 | Normas para la emisión de facturas y documentos equivalentes por medios digitales y canales electrónicos. | Vigente | Capa de Adaptador `ElectronicInvoiceAdapter`. Genera el payload estructurado (JSON/XML) con hash criptográfico, código de autorización y firma digital para imprentas/canales autorizados. |
+| 5 | **G.O. 39.795 (08/11/2011)** | **Providencia SNAT/2011/00071** | Arts. 1-38 | Normas generales vigentes de emisión en formatos elaborados por imprentas autorizadas y formas libres. | Vigente (hasta Abril 2027) | Control de Números de Control asignados por imprenta, numeración correlativa sin saltos, datos fiscales de la imprenta emisora (RIF, fecha de asignación, rangos autorizados). |
+| 6 | **G.O. 41.518 (06/11/2018)** | **Providencia SNAT/2018/0141** | Arts. 1-52 | Normas relativas a máquinas fiscales y dispositivos de captura y transmisión de datos (DCT). | Vigente | Integración vía spooler fiscal con impresoras homologadas (The Factory HKA, Bixolon, Epson, BMC). Control de Reportes Z diarios, lectura de serial fiscal de máquina y almacenamiento de memoria de auditoría. |
+| 7 | **G.O. 43.080 (07/03/2025)** | **Providencia SNAT/2025/000054** | Arts. 1-24 | Régimen de retenciones de Impuesto al Valor Agregado (IVA). Establece retención del 75% estándar y 100% para casos de proveedores no localizados, RIF vencido o no inscritos. | Vigente | Cálculo automático en Compras: 75% de retención por defecto para Sujetos Pasivos Especiales; opción manual o regla fiscal del 100% cuando la condición del proveedor lo amerite. Generación de comprobante en formato oficial. |
+| 8 | **G.O. 6.687 Extraordinario** | **Ley de Reforma del IGTF** | Arts. 1-26 | Impuesto a las Grandes Transacciones Financieras. Alícuota del 3% a personas naturales y jurídicas por pagos realizados en divisas o criptoactivos no soberanos ante Contribuyentes Especiales. | Vigente | Motor de detección de hecho imponible: Si el emisor es Sujeto Pasivo Especial Y el método de pago liquidado es divisas en efectivo o transferencia internacional directa, se liquida el 3% de IGTF sobre la porción pagada en divisas. |
+| 9 | **G.O. 36.203 (Decreto 1.808)** | **Reglamento de Retenciones de ISLR** | Arts. 1-20 | Retención de ISLR por concepto de honorarios profesionales, servicios generales, arrendamiento de inmuebles, ejecución de obras. | Vigente | Catálogo paramétrico de conceptos de retención con porcentaje de retención, base aplicable (% de base), factor sustraendo vinculado al valor de la Unidad Tributaria (UT) para personas naturales residentes. |
+| 10 | **Resoluciones BCV** | **Convenio Cambiario N° 1** | Régimen Cambiario | Publicación oficial de los tipos de cambio de referencia de las mesas de cambio bancarias. | Vigente diario | Servicio de consulta y sincronización de la tasa oficial BCV. Bloqueo de facturación en divisas si la tasa del día hábil no ha sido establecida o confirmada. Inmutabilidad de la tasa en la factura emitida. |
+| 11 | **Código Orgánico Tributario** | **Decreto Constituyente COT** | Arts. 100-120 | Ilícitos tributarios formales, materiales y penales. Sanciones por alteración de correlatividades, no conservación de libros o destrucción de registros. | Vigente | Triggers a nivel de PostgreSQL para prevenir `DELETE` y `UPDATE` en tablas de facturación, retenciones y libros fiscales. Conservación mínima obligatoria por 10 años. |
+| 12 | **Código de Comercio de Venezuela** | **Código de Comercio** | Arts. 32-44 | Obligatoriedad del Libro Diario, Libro Mayor, Libro de Inventarios y estados financieros expresados con veracidad y formalidad. | Vigente | Módulo contable de partida doble integrada en tiempo real. Asientos balanceados obligatorios ($\sum \text{Debe} = \sum \text{Haber}$). Bloqueo de asientos descuadrados. |
