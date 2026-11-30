@@ -5,7 +5,6 @@ import {
   KeyRound, 
   Plus, 
   Search, 
-  Filter, 
   Check, 
   X, 
   Lock, 
@@ -16,8 +15,14 @@ import {
   UserCheck, 
   UserX,
   Shield,
+  Smartphone,
+  Warehouse,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  ChevronDown,
+  ChevronUp,
+  Save,
+  Trash2
 } from 'lucide-react';
 import { Empresa } from '../../types';
 
@@ -25,18 +30,20 @@ interface UsersAndRolesScreenProps {
   empresa: Empresa;
 }
 
-interface UsuarioItem {
+interface CustomRole {
   id: string;
-  username: string;
-  nombreCompleto: string;
-  email: string;
-  rol: string;
-  activo: boolean;
-  ultimoAcceso: string;
+  key: string;
+  nombre: string;
+  color: string;
+  descripcion: string;
+  usuariosCount: number;
+  esSistema: boolean;
 }
 
-interface RolPermiso {
-  modulo: string;
+interface ModuloPermiso {
+  key: string;
+  nombre: string;
+  descripcion: string;
   ver: boolean;
   crear: boolean;
   editar: boolean;
@@ -44,150 +51,188 @@ interface RolPermiso {
   exportar: boolean;
 }
 
+interface GrupoProceso {
+  key: string;
+  titulo: string;
+  descripcion: string;
+  color: string;
+  modulos: ModuloPermiso[];
+}
+
 export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empresa }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'usuarios' | 'roles'>('usuarios');
+  const [activeTab, setActiveTab] = useState<'usuarios' | 'roles'>('roles');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Lista de Usuarios Demo
-  const [usuarios, setUsuarios] = useState<UsuarioItem[]>([
+  // 1. Roles al estilo GT
+  const [roles, setRoles] = useState<CustomRole[]>([
     {
-      id: 'usr-1',
-      username: 'administrador',
-      nombreCompleto: 'Juan Dávila',
-      email: 'admin@sdbizcontrol.com',
-      rol: 'Superadministrador',
-      activo: true,
-      ultimoAcceso: 'En línea ahora'
+      id: 'rol-1',
+      key: 'admin',
+      nombre: 'Superadministrador',
+      color: '#00d2ff',
+      descripcion: 'Control absoluto del sistema, auditoría, parámetros SENIAT y seguridad.',
+      usuariosCount: 1,
+      esSistema: true
     },
     {
-      id: 'usr-2',
-      username: 'carlos.mendoza',
-      nombreCompleto: 'Carlos Alberto Mendoza',
-      email: 'c.mendoza@sdbizcontrol.com',
-      rol: 'Administrador de Finanzas',
-      activo: true,
-      ultimoAcceso: 'Hoy 14:32'
+      id: 'rol-2',
+      key: 'finanzas',
+      nombre: 'Administrador de Finanzas',
+      color: '#10b981',
+      descripcion: 'Manejo de tesorería, cuentas bancarias, pagos, cobranzas y balances.',
+      usuariosCount: 2,
+      esSistema: false
     },
     {
-      id: 'usr-3',
-      username: 'maria.rojas',
-      nombreCompleto: 'María Fernanda Rojas',
-      email: 'm.rojas@sdbizcontrol.com',
-      rol: 'Cajero / Facturación',
-      activo: true,
-      ultimoAcceso: 'Hoy 11:15'
+      id: 'rol-3',
+      key: 'facturacion',
+      nombre: 'Cajero / Facturación',
+      color: '#38bdf8',
+      descripcion: 'Emisión de facturas fiscales SENIAT, punto de venta (POS) y notas de entrega.',
+      usuariosCount: 4,
+      esSistema: false
     },
     {
-      id: 'usr-4',
-      username: 'pedro.almacen',
-      nombreCompleto: 'Pedro José Castillo',
-      email: 'p.castillo@sdbizcontrol.com',
-      rol: 'Jefe de Inventario',
-      activo: true,
-      ultimoAcceso: 'Ayer 17:40'
+      id: 'rol-4',
+      key: 'almacen',
+      nombre: 'Jefe de Inventario',
+      color: '#f59e0b',
+      descripcion: 'Control de Kardex perpetuo, recepciones, despachos y transferencias.',
+      usuariosCount: 2,
+      esSistema: false
     },
     {
-      id: 'usr-5',
-      username: 'ana.contable',
-      nombreCompleto: 'Ana Cecilia Romero',
-      email: 'a.romero@sdbizcontrol.com',
-      rol: 'Auditor Fiscal / Contador',
-      activo: false,
-      ultimoAcceso: '25/11/2026'
+      id: 'rol-5',
+      key: 'contador',
+      nombre: 'Auditor Fiscal / Contador',
+      color: '#a855f7',
+      descripcion: 'Libros fiscales de compra/venta SENIAT, retenciones IVA/ISLR y asientos NIF.',
+      usuariosCount: 1,
+      esSistema: false
     }
   ]);
 
-  // Roles seleccionados
-  const [selectedRol, setSelectedRol] = useState<string>('Superadministrador');
+  const [rolSeleccionadoKey, setRolSeleccionadoKey] = useState<string>('admin');
+  const [temaFicha, setTemaFicha] = useState<'modulos' | 'telefono' | 'depositos'>('modulos');
+  const [autoEstado, setAutoEstado] = useState<'idle' | 'guardado'>('idle');
+  const [gruposAbiertos, setGruposAbiertos] = useState<Set<string>>(new Set(['comercial', 'suministro', 'fiscal']));
 
-  // Matriz de permisos
-  const [permisosMatriz, setPermisosMatriz] = useState<Record<string, RolPermiso[]>>({
-    Superadministrador: [
-      { modulo: 'Dashboard Gerencial', ver: true, crear: true, editar: true, anular: true, exportar: true },
-      { modulo: 'Ventas y Facturación Fiscal', ver: true, crear: true, editar: true, anular: true, exportar: true },
-      { modulo: 'Compras y Proveedores', ver: true, crear: true, editar: true, anular: true, exportar: true },
-      { modulo: 'Inventario y Kardex', ver: true, crear: true, editar: true, anular: true, exportar: true },
-      { modulo: 'Tesoreria y Finanzas', ver: true, crear: true, editar: true, anular: true, exportar: true },
-      { modulo: 'Contabilidad VEN-NIF', ver: true, crear: true, editar: true, anular: true, exportar: true },
-      { modulo: 'Impuestos SENIAT', ver: true, crear: true, editar: true, anular: true, exportar: true },
-      { modulo: 'Reportes y Analítica', ver: true, crear: true, editar: true, anular: true, exportar: true },
-      { modulo: 'Usuarios y Seguridad', ver: true, crear: true, editar: true, anular: true, exportar: true },
-    ],
-    'Cajero / Facturación': [
-      { modulo: 'Dashboard Gerencial', ver: true, crear: false, editar: false, anular: false, exportar: false },
-      { modulo: 'Ventas y Facturación Fiscal', ver: true, crear: true, editar: false, anular: false, exportar: true },
-      { modulo: 'Compras y Proveedores', ver: false, crear: false, editar: false, anular: false, exportar: false },
-      { modulo: 'Inventario y Kardex', ver: true, crear: false, editar: false, anular: false, exportar: false },
-      { modulo: 'Tesoreria y Finanzas', ver: false, crear: false, editar: false, anular: false, exportar: false },
-      { modulo: 'Contabilidad VEN-NIF', ver: false, crear: false, editar: false, anular: false, exportar: false },
-      { modulo: 'Impuestos SENIAT', ver: false, crear: false, editar: false, anular: false, exportar: false },
-      { modulo: 'Reportes y Analítica', ver: false, crear: false, editar: false, anular: false, exportar: false },
-      { modulo: 'Usuarios y Seguridad', ver: false, crear: false, editar: false, anular: false, exportar: false },
-    ],
-    'Auditor Fiscal / Contador': [
-      { modulo: 'Dashboard Gerencial', ver: true, crear: false, editar: false, anular: false, exportar: true },
-      { modulo: 'Ventas y Facturación Fiscal', ver: true, crear: false, editar: false, anular: false, exportar: true },
-      { modulo: 'Compras y Proveedores', ver: true, crear: false, editar: false, anular: false, exportar: true },
-      { modulo: 'Inventario y Kardex', ver: true, crear: false, editar: false, anular: false, exportar: true },
-      { modulo: 'Tesoreria y Finanzas', ver: true, crear: false, editar: false, anular: false, exportar: true },
-      { modulo: 'Contabilidad VEN-NIF', ver: true, crear: true, editar: true, anular: true, exportar: true },
-      { modulo: 'Impuestos SENIAT', ver: true, crear: true, editar: true, anular: false, exportar: true },
-      { modulo: 'Reportes y Analítica', ver: true, crear: false, editar: false, anular: false, exportar: true },
-      { modulo: 'Usuarios y Seguridad', ver: false, crear: false, editar: false, anular: false, exportar: false },
+  // Permisos agrupados por Procesos (Estándar GT)
+  const [permisosPorRol, setPermisosPorRol] = useState<Record<string, GrupoProceso[]>>({
+    admin: [
+      {
+        key: 'comercial',
+        titulo: 'Operaciones Comerciales & Facturación',
+        descripcion: 'Ventas fiscales SENIAT, cotizaciones, POS y clientes',
+        color: '#38bdf8',
+        modulos: [
+          { key: 'ventas', nombre: 'Facturación Fiscal (Forma Libre)', descripcion: 'Emisión con IVA, IGTF y números de control', ver: true, crear: true, editar: true, anular: true, exportar: true },
+          { key: 'pos', nombre: 'Punto de Venta Touchscreen (POS)', descripcion: 'Ventas en mostrador y tickets térmicos', ver: true, crear: true, editar: true, anular: true, exportar: true },
+          { key: 'clientes', nombre: 'Directorio de Clientes', descripcion: 'Límites de crédito, RIF y condiciones', ver: true, crear: true, editar: true, anular: true, exportar: true },
+        ]
+      },
+      {
+        key: 'suministro',
+        titulo: 'Cadena de Suministro & Kardex',
+        descripcion: 'Inventario físico, Kardex promedio móvil y compras',
+        color: '#f59e0b',
+        modulos: [
+          { key: 'compras', nombre: 'Facturas de Proveedores (Compras)', descripcion: 'Registro de gastos y compras con retención', ver: true, crear: true, editar: true, anular: true, exportar: true },
+          { key: 'inventario', nombre: 'Inventario & Kardex Perpetuo', descripcion: 'Existencias por almacén y costo promedio', ver: true, crear: true, editar: true, anular: true, exportar: true },
+          { key: 'proveedores', nombre: 'Gestión de Proveedores', descripcion: 'Fichas fiscales, cuentas por pagar y bancos', ver: true, crear: true, editar: true, anular: true, exportar: true },
+        ]
+      },
+      {
+        key: 'fiscal',
+        titulo: 'Tributación Venezolana & Finanzas',
+        descripcion: 'SENIAT Providencias 00071, 0141, 00054 y libros',
+        color: '#a855f7',
+        modulos: [
+          { key: 'libros', nombre: 'Libros de Venta y Compra SENIAT', descripcion: 'TXT oficial y resumen de débitos/créditos', ver: true, crear: true, editar: true, anular: true, exportar: true },
+          { key: 'retenciones', nombre: 'Comprobantes Retención IVA/ISLR', descripcion: 'Generación de vouchers 75%/100% en PDF', ver: true, crear: true, editar: true, anular: true, exportar: true },
+          { key: 'finanzas', nombre: 'Tesorería y Flujo de Caja', descripcion: 'Bancos, cajas en divisas y conciliaciones', ver: true, crear: true, editar: true, anular: true, exportar: true },
+          { key: 'contabilidad', nombre: 'Contabilidad VEN-NIF', descripcion: 'Partida doble, asientos y plan de cuentas', ver: true, crear: true, editar: true, anular: true, exportar: true }
+        ]
+      }
     ]
   });
 
-  // Modal nuevo usuario
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  // Lista de Usuarios
+  const [usuarios, setUsuarios] = useState([
+    { id: 'usr-1', username: 'administrador', nombre: 'Juan Dávila', rolKey: 'admin', rolNombre: 'Superadministrador', email: 'admin@sdbizcontrol.com', activo: true, ultimoIngreso: 'En línea ahora' },
+    { id: 'usr-2', username: 'carlos.mendoza', nombre: 'Carlos Alberto Mendoza', rolKey: 'finanzas', rolNombre: 'Administrador de Finanzas', email: 'c.mendoza@sdbizcontrol.com', activo: true, ultimoIngreso: 'Hoy 15:10' },
+    { id: 'usr-3', username: 'maria.rojas', nombre: 'María Fernanda Rojas', rolKey: 'facturacion', rolNombre: 'Cajero / Facturación', email: 'm.rojas@sdbizcontrol.com', activo: true, ultimoIngreso: 'Hoy 12:45' },
+    { id: 'usr-4', username: 'pedro.castillo', nombre: 'Pedro José Castillo', rolKey: 'almacen', rolNombre: 'Jefe de Inventario', email: 'p.castillo@sdbizcontrol.com', activo: true, ultimoIngreso: 'Ayer 18:20' },
+    { id: 'usr-5', username: 'ana.romero', nombre: 'Ana Cecilia Romero', rolKey: 'contador', rolNombre: 'Auditor Fiscal / Contador', email: 'a.romero@sdbizcontrol.com', activo: false, ultimoIngreso: '24/11/2026' }
+  ]);
+
+  const [modalNuevoUsuario, setModalNuevoUsuario] = useState(false);
   const [nuevoUsername, setNuevoUsername] = useState('');
   const [nuevoNombre, setNuevoNombre] = useState('');
-  const [nuevoEmail, setNuevoEmail] = useState('');
-  const [nuevoRol, setNuevoRol] = useState('Cajero / Facturación');
-  const [nuevaPassword, setNuevaPassword] = useState('123456');
+  const [nuevoRol, setNuevoRol] = useState('facturacion');
+
+  const rolActual = roles.find(r => r.key === rolSeleccionadoKey) || roles[0];
+  const gruposActuales = permisosPorRol[rolSeleccionadoKey] || permisosPorRol['admin'];
+
+  const alternarGrupo = (key: string) => {
+    setGruposAbiertos(prev => {
+      const nuevo = new Set(prev);
+      if (nuevo.has(key)) nuevo.delete(key);
+      else nuevo.add(key);
+      return nuevo;
+    });
+  };
+
+  const togglePermiso = (grupoKey: string, modKey: string, field: 'ver' | 'crear' | 'editar' | 'anular' | 'exportar') => {
+    setPermisosPorRol(prev => {
+      const actualGrupos = prev[rolSeleccionadoKey] || prev['admin'];
+      const actualizados = actualGrupos.map(g => {
+        if (g.key !== grupoKey) return g;
+        return {
+          ...g,
+          modulos: g.modulos.map(m => {
+            if (m.key !== modKey) return m;
+            return { ...m, [field]: !m[field] };
+          })
+        };
+      });
+      return { ...prev, [rolSeleccionadoKey]: actualizados };
+    });
+
+    setAutoEstado('guardado');
+    setTimeout(() => setAutoEstado('idle'), 2500);
+  };
 
   const handleCrearUsuario = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nuevoUsername || !nuevoNombre) return;
 
-    const nuevo: UsuarioItem = {
+    const rolObj = roles.find(r => r.key === nuevoRol);
+    const nuevo = {
       id: `usr-${Date.now()}`,
       username: nuevoUsername.trim().toLowerCase(),
-      nombreCompleto: nuevoNombre.trim(),
-      email: nuevoEmail.trim() || `${nuevoUsername.trim()}@empresa.com`,
-      rol: nuevoRol,
+      nombre: nuevoNombre.trim(),
+      rolKey: nuevoRol,
+      rolNombre: rolObj ? rolObj.nombre : 'Usuario',
+      email: `${nuevoUsername.trim()}@empresa.com`,
       activo: true,
-      ultimoAcceso: 'Nunca'
+      ultimoIngreso: 'Nunca'
     };
 
     setUsuarios([...usuarios, nuevo]);
+    setModalNuevoUsuario(false);
     setNuevoUsername('');
     setNuevoNombre('');
-    setNuevoEmail('');
-    setIsModalOpen(false);
-    alert(`Usuario ${nuevo.username} creado exitosamente con clave temporal: ${nuevaPassword}`);
+    alert(`Usuario @${nuevo.username} creado. Contraseña provisional: 123456`);
   };
-
-  const toggleActivo = (id: string) => {
-    setUsuarios(usuarios.map(u => u.id === id ? { ...u, activo: !u.activo } : u));
-  };
-
-  const restablecerClave = (username: string) => {
-    alert(`Contraseña de @${username} restablecida a "123456". En su próximo inicio de sesión el sistema le exigirá cambiarla.`);
-  };
-
-  const filteredUsuarios = usuarios.filter(u => 
-    u.nombreCompleto.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    u.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    u.rol.toLowerCase().includes(searchTerm.toLowerCase())
-  );
 
   return (
-    <div className="p-4 md:p-6 space-y-5 max-w-7xl mx-auto font-sans text-slate-100">
+    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto font-sans text-slate-100">
       {/* Breadcrumb */}
       <div className="flex items-center space-x-2 text-xs font-semibold text-slate-400">
         <span className="hover:text-cyan-400 cursor-pointer">Inicio</span>
         <span>›</span>
-        <span className="text-cyan-400">Seguridad & Usuarios</span>
+        <span className="text-cyan-400">Seguridad & Permisos</span>
       </div>
 
       {/* Header Banner */}
@@ -197,49 +242,315 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-black text-white tracking-tight">Usuarios, Roles y Permisos</h1>
+            <h1 className="text-2xl font-black text-white tracking-tight">Roles, Permisos & Usuarios</h1>
             <p className="text-xs text-slate-400">
-              Control de acceso basado en roles (RBAC) y auditoría de seguridad
+              Arquitectura de seguridad RBAC basada en el estándar Golden Touch
             </p>
           </div>
         </div>
 
-        {/* Tabs de Selección */}
-        <div className="flex items-center space-x-2 bg-[#0a1733] p-1 rounded-xl border border-cyan-500/30">
+        {/* Pestañas Principales */}
+        <div className="flex items-center space-x-2 bg-[#0a1733] p-1.5 rounded-xl border border-cyan-500/30">
           <button
-            onClick={() => setActiveSubTab('usuarios')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-2 ${
-              activeSubTab === 'usuarios'
-                ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-md'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Directorio de Usuarios</span>
-          </button>
-          <button
-            onClick={() => setActiveSubTab('roles')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-2 ${
-              activeSubTab === 'roles'
+            onClick={() => setActiveTab('roles')}
+            className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center space-x-2 ${
+              activeTab === 'roles'
                 ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-md'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
             <Shield className="w-4 h-4" />
-            <span>Matriz de Permisos</span>
+            <span>Matriz de Roles & Permisos</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('usuarios')}
+            className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center space-x-2 ${
+              activeTab === 'usuarios'
+                ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-md'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Directorio de Usuarios ({usuarios.length})</span>
           </button>
         </div>
       </div>
 
-      {/* Subtab: Directorio de Usuarios */}
-      {activeSubTab === 'usuarios' && (
+      {/* VISTA 1: ROLES Y PERMISOS (ESTILO GT: GALERÍA + FICHA) */}
+      {activeTab === 'roles' && (
+        <div className="space-y-6">
+          {/* Galería de Roles (Selector Horizontal) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            {roles.map((r) => {
+              const esSeleccionado = r.key === rolSeleccionadoKey;
+              return (
+                <div
+                  key={r.key}
+                  onClick={() => setRolSeleccionadoKey(r.key)}
+                  className={`p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
+                    esSeleccionado
+                      ? 'bg-[#0c1f47] border-cyan-400 shadow-[0_0_20px_rgba(0,210,255,0.25)] scale-[1.02]'
+                      : 'bg-[#07142e] border-cyan-500/20 hover:border-cyan-500/40 hover:bg-[#091b3e]'
+                  }`}
+                  style={{ borderLeftWidth: '4px', borderLeftColor: r.color }}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: r.color }} />
+                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                        {r.usuariosCount} {r.usuariosCount === 1 ? 'usuario' : 'usuarios'}
+                      </span>
+                    </div>
+
+                    <h3 className="font-bold text-sm text-white mb-1 leading-snug">{r.nombre}</h3>
+                    <p className="text-[11px] text-slate-400 line-clamp-2 leading-tight">{r.descripcion}</p>
+                  </div>
+
+                  <div className="mt-3 pt-2 border-t border-cyan-500/10 flex items-center justify-between text-[10px]">
+                    <span className="text-cyan-400 font-bold">Configurar matriz →</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* FICHA DEL ROL SELECCIONADO (Estilo RolFicha.tsx de GT) */}
+          <div className="bg-[#07142e] border border-cyan-500/25 rounded-2xl p-5 shadow-2xl space-y-5">
+            {/* Cabecera de la Ficha */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-cyan-500/20 pb-4">
+              <div className="flex items-center space-x-3">
+                <div 
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-md"
+                  style={{ backgroundColor: rolActual.color }}
+                >
+                  {rolActual.nombre.slice(0, 2).toUpperCase()}
+                </div>
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <h2 className="text-lg font-black text-white">{rolActual.nombre}</h2>
+                    {rolActual.esSistema && (
+                      <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-blue-500/20 text-cyan-300 border border-blue-500/30">
+                        Rol Base de Sistema
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-400">{rolActual.descripcion}</p>
+                </div>
+              </div>
+
+              {/* Indicador de Autoguardado al estilo GT */}
+              <div className="flex items-center space-x-2 text-xs font-mono">
+                {autoEstado === 'guardado' ? (
+                  <span className="flex items-center space-x-1.5 text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/30">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Guardado automáticamente</span>
+                  </span>
+                ) : (
+                  <span className="text-slate-400 flex items-center space-x-1.5 bg-slate-900/60 px-3 py-1.5 rounded-xl border border-slate-800">
+                    <span>💾 Los cambios se guardan al hacer clic</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Subpestañas del Rol (Módulos · Teléfono Móvil · Depósitos de Inventario) */}
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => setTemaFicha('modulos')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
+                  temaFicha === 'modulos'
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'bg-[#050f24] text-slate-400 hover:text-white'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>Módulos del Sistema</span>
+              </button>
+
+              <button
+                onClick={() => setTemaFicha('telefono')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
+                  temaFicha === 'telefono'
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'bg-[#050f24] text-slate-400 hover:text-white'
+                }`}
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>Vistas Teléfono Móvil</span>
+              </button>
+
+              <button
+                onClick={() => setTemaFicha('depositos')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
+                  temaFicha === 'depositos'
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'bg-[#050f24] text-slate-400 hover:text-white'
+                }`}
+              >
+                <Warehouse className="w-3.5 h-3.5" />
+                <span>Almacenes & Depósitos</span>
+              </button>
+            </div>
+
+            {/* CONTENIDO 1: Matriz de Módulos agrupados por Proceso */}
+            {temaFicha === 'modulos' && (
+              <div className="space-y-4">
+                {gruposActuales.map((grupo) => {
+                  const estaAbierto = gruposAbiertos.has(grupo.key);
+                  return (
+                    <div 
+                      key={grupo.key} 
+                      className="bg-[#050f24] border border-cyan-500/20 rounded-2xl overflow-hidden shadow-lg transition-all"
+                    >
+                      {/* Cabecera de Acordeón de Proceso */}
+                      <div 
+                        onClick={() => alternarGrupo(grupo.key)}
+                        className="p-4 bg-[#081836] flex items-center justify-between cursor-pointer hover:bg-[#0a1e45] transition-colors"
+                      >
+                        <div className="flex items-center space-x-3">
+                          <span className="w-3 h-3 rounded-full" style={{ backgroundColor: grupo.color }} />
+                          <div>
+                            <h3 className="font-extrabold text-sm text-white">{grupo.titulo}</h3>
+                            <p className="text-[11px] text-slate-400">{grupo.descripcion}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center space-x-2 text-slate-400">
+                          <span className="text-xs font-bold font-mono">{grupo.modulos.length} módulos</span>
+                          {estaAbierto ? <ChevronUp className="w-4 h-4 text-cyan-400" /> : <ChevronDown className="w-4 h-4" />}
+                        </div>
+                      </div>
+
+                      {/* Tabla de Permisos del Grupo */}
+                      {estaAbierto && (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-[#040c1d] text-slate-400 font-extrabold uppercase border-b border-cyan-500/20 tracking-wider">
+                              <tr>
+                                <th className="py-2.5 px-4 w-2/5">Módulo Funcional</th>
+                                <th className="py-2.5 px-2 text-center">Ver</th>
+                                <th className="py-2.5 px-2 text-center">Crear</th>
+                                <th className="py-2.5 px-2 text-center">Editar</th>
+                                <th className="py-2.5 px-2 text-center">Anular</th>
+                                <th className="py-2.5 px-2 text-center">Exportar</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-cyan-500/10 text-slate-300">
+                              {grupo.modulos.map((mod) => (
+                                <tr key={mod.key} className="hover:bg-[#0c1f47]/40 transition-colors">
+                                  <td className="py-3 px-4">
+                                    <span className="font-bold text-white block">{mod.nombre}</span>
+                                    <span className="text-[11px] text-slate-400">{mod.descripcion}</span>
+                                  </td>
+                                  {(['ver', 'crear', 'editar', 'anular', 'exportar'] as const).map(col => {
+                                    const activo = mod[col];
+                                    return (
+                                      <td key={col} className="py-3 px-2 text-center">
+                                        <button
+                                          onClick={() => togglePermiso(grupo.key, mod.key, col)}
+                                          className={`w-7 h-7 rounded-lg transition-all inline-flex items-center justify-center ${
+                                            activo 
+                                              ? 'bg-cyan-500 text-white shadow-[0_0_10px_rgba(0,210,255,0.4)]' 
+                                              : 'bg-slate-800 text-slate-600 hover:text-slate-400 hover:bg-slate-700'
+                                          }`}
+                                          title={`Permiso de ${col.toUpperCase()} en ${mod.nombre}`}
+                                        >
+                                          {activo ? <Check className="w-4 h-4 stroke-[3]" /> : <X className="w-3.5 h-3.5" />}
+                                        </button>
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* CONTENIDO 2: Vistas de Teléfono Móvil */}
+            {temaFicha === 'telefono' && (
+              <div className="p-4 bg-[#050f24] rounded-2xl border border-cyan-500/20 text-xs space-y-4">
+                <div className="flex items-center space-x-2 text-cyan-400 font-bold">
+                  <Smartphone className="w-4 h-4" />
+                  <span>Configuración de Vistas Móviles Optimizadas</span>
+                </div>
+                <p className="text-slate-300 leading-relaxed">
+                  Permite a los usuarios de este rol acceder a las interfaces táctiles rápidas desde teléfonos celulares sin ver menús pesados:
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  {[
+                    { id: 'pos_movil', titulo: 'POS Móvil / Cobranza Rápida', desc: 'Emisión de tickets térmicos desde smartphone' },
+                    { id: 'almacen_movil', titulo: 'Toma Física de Inventario', desc: 'Conteo y escaneo de códigos de barra en patio' },
+                    { id: 'despacho_movil', titulo: 'Despacho y Control de Guías', desc: 'Firma digital de entrega y notas de remisión' },
+                    { id: 'alertas_movil', titulo: 'Avisos Push y Notificaciones', desc: 'Alertas inmediatas de cobranzas y transferencias' },
+                  ].map((v) => (
+                    <div key={v.id} className="p-3.5 bg-[#081836] border border-cyan-500/20 rounded-xl flex items-center justify-between">
+                      <div>
+                        <span className="font-bold text-white block">{v.titulo}</span>
+                        <span className="text-[11px] text-slate-400">{v.desc}</span>
+                      </div>
+                      <input 
+                        type="checkbox" 
+                        defaultChecked={rolSeleccionadoKey === 'admin' || rolSeleccionadoKey === 'facturacion'}
+                        className="w-4 h-4 rounded text-cyan-500 bg-[#040d1e] border-cyan-500/30" 
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* CONTENIDO 3: Permisos por Almacenes */}
+            {temaFicha === 'depositos' && (
+              <div className="p-4 bg-[#050f24] rounded-2xl border border-cyan-500/20 text-xs space-y-4">
+                <div className="flex items-center space-x-2 text-cyan-400 font-bold">
+                  <Warehouse className="w-4 h-4" />
+                  <span>Acceso Específico por Almacén / Depósito</span>
+                </div>
+                <div className="space-y-2 pt-1">
+                  {[
+                    { codigo: 'ALM-01', nombre: 'Almacén Principal Puerto Ordaz', tipo: 'Total' },
+                    { codigo: 'ALM-02', nombre: 'Depósito Sucursal San Félix', tipo: 'Lectura y Venta' },
+                    { codigo: 'ALM-03', nombre: 'Almacén de Tránsito y Despacho', tipo: 'Solo Despacho' },
+                  ].map((alm) => (
+                    <div key={alm.codigo} className="p-3 bg-[#081836] border border-cyan-500/20 rounded-xl flex items-center justify-between">
+                      <div>
+                        <span className="font-mono text-cyan-400 font-bold mr-2">[{alm.codigo}]</span>
+                        <span className="font-bold text-white">{alm.nombre}</span>
+                      </div>
+                      <select 
+                        defaultValue={rolSeleccionadoKey === 'admin' ? 'TOTAL' : 'LECTURA'}
+                        className="bg-[#040d1e] border border-cyan-500/30 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none"
+                      >
+                        <option value="TOTAL">Acceso Total (Kardex + Movimientos)</option>
+                        <option value="LECTURA">Solo Consulta de Stock</option>
+                        <option value="DENEGADO">Sin Acceso</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* VISTA 2: DIRECTORIO DE USUARIOS (ESTILO GT) */}
+      {activeTab === 'usuarios' && (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#07142e] p-3 rounded-2xl border border-cyan-500/20">
             <div className="relative w-full sm:w-80">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Buscar por usuario, nombre o rol..."
+                placeholder="Buscar por usuario, nombre o correo..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
@@ -247,7 +558,7 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
             </div>
 
             <button
-              onClick={() => setIsModalOpen(true)}
+              onClick={() => setModalNuevoUsuario(true)}
               className="flex items-center space-x-2 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-[0_0_15px_rgba(2,95,245,0.4)] transition-all"
             >
               <Plus className="w-4 h-4" />
@@ -256,146 +567,49 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
           </div>
 
           <div className="bg-[#07142e] border border-cyan-500/20 rounded-2xl overflow-hidden shadow-2xl">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#050f24] text-slate-300 font-extrabold uppercase border-b border-cyan-500/20 tracking-wider">
-                  <tr>
-                    <th className="py-3 px-4">Usuario</th>
-                    <th className="py-3 px-4">Nombre Completo</th>
-                    <th className="py-3 px-4">Rol Asignado</th>
-                    <th className="py-3 px-4">Último Acceso</th>
-                    <th className="py-3 px-4">Estado</th>
-                    <th className="py-3 px-4 text-center">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-cyan-500/10 text-slate-300">
-                  {filteredUsuarios.map((usr) => (
-                    <tr key={usr.id} className="hover:bg-[#0c1f47]/50 transition-colors">
-                      <td className="py-3 px-4">
-                        <span className="font-mono font-bold text-cyan-400">@{usr.username}</span>
-                      </td>
-                      <td className="py-3 px-4 font-bold text-white">{usr.nombreCompleto}</td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-blue-500/20 text-cyan-300 border border-blue-500/30">
-                          {usr.rol}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-400 text-[11px]">{usr.ultimoAcceso}</td>
-                      <td className="py-3 px-4">
-                        {usr.activo ? (
-                          <span className="inline-flex items-center space-x-1 text-emerald-400 text-xs font-bold">
-                            <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
-                            <span>Activo</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center space-x-1 text-rose-400 text-xs font-bold">
-                            <span className="w-2 h-2 rounded-full bg-rose-400 inline-block" />
-                            <span>Inactivo</span>
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center justify-center space-x-2">
-                          <button
-                            onClick={() => restablecerClave(usr.username)}
-                            className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors"
-                            title="Restablecer Contraseña (123456)"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => toggleActivo(usr.id)}
-                            className={`p-1.5 rounded-lg transition-colors ${
-                              usr.activo 
-                                ? 'bg-rose-500/10 text-rose-400 hover:bg-rose-500/20' 
-                                : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
-                            }`}
-                            title={usr.activo ? 'Desactivar acceso' : 'Activar acceso'}
-                          >
-                            {usr.activo ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Subtab: Matriz de Permisos */}
-      {activeSubTab === 'roles' && (
-        <div className="space-y-4">
-          <div className="flex items-center space-x-3 bg-[#07142e] p-3 rounded-2xl border border-cyan-500/20">
-            <span className="text-xs font-bold text-slate-300">Seleccionar Rol para Configurar:</span>
-            <select
-              value={selectedRol}
-              onChange={(e) => setSelectedRol(e.target.value)}
-              className="bg-[#040d1e] border border-cyan-500/30 rounded-xl px-4 py-2 text-xs font-extrabold text-cyan-300 focus:outline-none"
-            >
-              <option value="Superadministrador">Superadministrador (Total)</option>
-              <option value="Cajero / Facturación">Cajero / Facturación</option>
-              <option value="Auditor Fiscal / Contador">Auditor Fiscal / Contador</option>
-            </select>
-          </div>
-
-          <div className="bg-[#07142e] border border-cyan-500/20 rounded-2xl overflow-hidden shadow-2xl">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#050f24] text-slate-300 font-extrabold uppercase border-b border-cyan-500/20 tracking-wider">
                 <tr>
-                  <th className="py-3 px-4">Módulo del ERP</th>
-                  <th className="py-3 px-4 text-center">Ver</th>
-                  <th className="py-3 px-4 text-center">Crear</th>
-                  <th className="py-3 px-4 text-center">Editar</th>
-                  <th className="py-3 px-4 text-center">Anular</th>
-                  <th className="py-3 px-4 text-center">Exportar</th>
+                  <th className="py-3 px-4">Usuario</th>
+                  <th className="py-3 px-4">Nombre Completo</th>
+                  <th className="py-3 px-4">Rol Asignado</th>
+                  <th className="py-3 px-4">Último Ingreso</th>
+                  <th className="py-3 px-4">Estado</th>
+                  <th className="py-3 px-4 text-center">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-cyan-500/10 text-slate-300">
-                {(permisosMatriz[selectedRol] || permisosMatriz['Superadministrador']).map((permiso, idx) => (
-                  <tr key={idx} className="hover:bg-[#0c1f47]/50 transition-colors">
-                    <td className="py-3 px-4 font-bold text-white">{permiso.modulo}</td>
-                    <td className="py-3 px-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={permiso.ver}
-                        readOnly
-                        className="w-4 h-4 rounded text-cyan-500 bg-[#040d1e] border-cyan-500/30"
-                      />
+                {usuarios.map((usr) => (
+                  <tr key={usr.id} className="hover:bg-[#0c1f47]/50 transition-colors">
+                    <td className="py-3 px-4 font-mono font-bold text-cyan-400">@{usr.username}</td>
+                    <td className="py-3 px-4 font-bold text-white">{usr.nombre}</td>
+                    <td className="py-3 px-4">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-blue-500/20 text-cyan-300 border border-blue-500/30">
+                        {usr.rolNombre}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 font-mono text-slate-400 text-[11px]">{usr.ultimoIngreso}</td>
+                    <td className="py-3 px-4">
+                      {usr.activo ? (
+                        <span className="inline-flex items-center space-x-1 text-emerald-400 text-xs font-bold">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
+                          <span>Activo</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center space-x-1 text-rose-400 text-xs font-bold">
+                          <span className="w-2 h-2 rounded-full bg-rose-400 inline-block" />
+                          <span>Inactivo</span>
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={permiso.crear}
-                        readOnly
-                        className="w-4 h-4 rounded text-cyan-500 bg-[#040d1e] border-cyan-500/30"
-                      />
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={permiso.editar}
-                        readOnly
-                        className="w-4 h-4 rounded text-cyan-500 bg-[#040d1e] border-cyan-500/30"
-                      />
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={permiso.anular}
-                        readOnly
-                        className="w-4 h-4 rounded text-cyan-500 bg-[#040d1e] border-cyan-500/30"
-                      />
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={permiso.exportar}
-                        readOnly
-                        className="w-4 h-4 rounded text-cyan-500 bg-[#040d1e] border-cyan-500/30"
-                      />
+                      <button
+                        onClick={() => alert(`Contraseña de @${usr.username} restablecida a 123456.`)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 font-bold text-[11px] border border-amber-500/25 transition-all"
+                        title="Restablecer Contraseña (123456)"
+                      >
+                        Reset Clave
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -405,34 +619,26 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
         </div>
       )}
 
-      {/* Modal Nuevo Usuario */}
-      {isModalOpen && (
+      {/* Modal Crear Usuario */}
+      {modalNuevoUsuario && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
           <div className="bg-[#071329] border border-cyan-500/40 rounded-2xl w-full max-w-md p-6 shadow-2xl relative text-slate-100">
             <button
-              onClick={() => setIsModalOpen(false)}
+              onClick={() => setModalNuevoUsuario(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-white"
             >
               <X className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center space-x-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-cyan-400 flex items-center justify-center text-white">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-white">Nuevo Usuario</h3>
-                <p className="text-xs text-slate-400">Crear credenciales de acceso al sistema</p>
-              </div>
-            </div>
+            <h3 className="text-base font-black text-white mb-4">Crear Nuevo Usuario</h3>
 
             <form onSubmit={handleCrearUsuario} className="space-y-3.5 text-xs">
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Nombre de Usuario (Login) *</label>
+                <label className="block text-slate-300 font-semibold mb-1">Nombre de Usuario (Login)</label>
                 <input
                   type="text"
                   required
-                  placeholder="ej. juan.perez"
+                  placeholder="ej. pedro.perez"
                   value={nuevoUsername}
                   onChange={(e) => setNuevoUsername(e.target.value)}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white font-mono lowercase focus:border-cyan-400 outline-none"
@@ -440,11 +646,11 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
               </div>
 
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Nombre Completo *</label>
+                <label className="block text-slate-300 font-semibold mb-1">Nombre Completo</label>
                 <input
                   type="text"
                   required
-                  placeholder="ej. Juan Carlos Pérez"
+                  placeholder="ej. Pedro José Pérez"
                   value={nuevoNombre}
                   onChange={(e) => setNuevoNombre(e.target.value)}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white focus:border-cyan-400 outline-none"
@@ -452,46 +658,33 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
               </div>
 
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Correo Electrónico</label>
-                <input
-                  type="email"
-                  placeholder="ej. jperez@empresa.com"
-                  value={nuevoEmail}
-                  onChange={(e) => setNuevoEmail(e.target.value)}
-                  className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white focus:border-cyan-400 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-semibold mb-1">Rol en el Sistema</label>
+                <label className="block text-slate-300 font-semibold mb-1">Rol Asignado</label>
                 <select
                   value={nuevoRol}
                   onChange={(e) => setNuevoRol(e.target.value)}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white focus:border-cyan-400 outline-none font-bold text-cyan-300"
                 >
-                  <option value="Superadministrador">Superadministrador</option>
-                  <option value="Administrador de Finanzas">Administrador de Finanzas</option>
-                  <option value="Cajero / Facturación">Cajero / Facturación</option>
-                  <option value="Jefe de Inventario">Jefe de Inventario</option>
-                  <option value="Auditor Fiscal / Contador">Auditor Fiscal / Contador</option>
+                  {roles.map(r => (
+                    <option key={r.key} value={r.key}>{r.nombre}</option>
+                  ))}
                 </select>
               </div>
 
-              <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-slate-300 text-[11px] leading-relaxed">
-                ℹ️ La contraseña provisional será <span className="font-mono font-bold text-white">123456</span>. El sistema exigirá al usuario actualizarla en su primer inicio de sesión.
+              <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-slate-300 text-[11px]">
+                ℹ️ La contraseña provisional será <span className="font-mono font-bold text-white">123456</span>. El sistema forzará el cambio al iniciar sesión.
               </div>
 
               <div className="flex items-center justify-end space-x-3 pt-3 border-t border-cyan-500/20">
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={() => setModalNuevoUsuario(false)}
                   className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold hover:bg-slate-700"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-bold shadow-[0_0_15px_rgba(2,95,245,0.4)] hover:from-blue-500 hover:to-cyan-400"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-bold"
                 >
                   Crear Usuario
                 </button>
