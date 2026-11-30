@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Empresa, Sucursal, TasaBCV } from '../../types';
+import { TasasEnVivo } from '../../services/tasasLiveService';
 import { 
   Menu, 
   Search, 
@@ -9,7 +10,9 @@ import {
   KeyRound, 
   LogOut, 
   Building2,
-  DollarSign
+  DollarSign,
+  TrendingUp,
+  RefreshCw
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -20,9 +23,12 @@ interface NavbarProps {
   sucursalActiva: Sucursal;
   onSelectSucursal: (sucursal: Sucursal) => void;
   tasaBCV: TasaBCV;
+  tasasEnVivo?: TasasEnVivo;
+  onRefreshTasas?: () => void;
   isDarkMode: boolean;
   toggleDarkMode: () => void;
   onOpenHelp: () => void;
+  onOpenNotifications?: () => void;
   onOpenChangePassword: () => void;
   onLogout: () => void;
   currentUser?: { username: string; nombre: string; rol: string };
@@ -37,9 +43,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   sucursalActiva,
   onSelectSucursal,
   tasaBCV,
+  tasasEnVivo,
+  onRefreshTasas,
   isDarkMode,
   toggleDarkMode,
   onOpenHelp,
+  onOpenNotifications,
   onOpenChangePassword,
   onLogout,
   currentUser = { username: 'administrador', nombre: 'Juan Dávila', rol: 'Administrador' },
@@ -54,7 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <button
           onClick={onToggleSidebar}
           className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-[#0c1c3f] transition-colors"
-          title="Alternar Menú"
+          title="Alternar Menú Lateral"
         >
           <Menu className="w-5 h-5" />
         </button>
@@ -71,7 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 if (selected) onSelectEmpresa(selected);
               }}
               aria-label="Seleccionar Empresa"
-              className="bg-transparent font-bold text-cyan-300 focus:outline-none cursor-pointer max-w-[180px] md:max-w-[260px] truncate"
+              className="bg-transparent font-bold text-cyan-300 focus:outline-none cursor-pointer max-w-[160px] md:max-w-[220px] truncate"
             >
               {empresas.map((emp) => (
                 <option key={emp.id} value={emp.id} className="bg-[#050e21] text-white">
@@ -84,25 +93,59 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Lado Derecho: Tasa Oficial BCV, Búsqueda, Notificaciones con badge, Ayuda y Usuario */}
-      <div className="flex items-center space-x-3 md:space-x-4">
-        {/* Tasa Oficial BCV */}
-        <div className="hidden sm:flex items-center space-x-2 bg-[#091836] border border-cyan-500/30 px-3 py-1 rounded-xl text-xs">
-          <span className="text-[10px] font-bold uppercase text-cyan-400 tracking-wider">
-            Tasa BCV:
-          </span>
-          <span className="font-extrabold text-white font-mono">
-            Bs. {tasaBCV.tasa.toFixed(4)}
-          </span>
+      {/* Lado Derecho: Tasas en Vivo BCV USD, Euro y Binance, Notificaciones, Ayuda y Usuario */}
+      <div className="flex items-center space-x-2 sm:space-x-3 md:space-x-4">
+        {/* Tasas en Vivo Multi-Moneda */}
+        <div className="hidden lg:flex items-center space-x-2">
+          {/* Tasa BCV Dólar */}
+          <div className="flex items-center space-x-1.5 bg-[#091836] border border-cyan-500/30 px-2.5 py-1 rounded-xl text-xs" title="Tasa Oficial Banco Central de Venezuela">
+            <span className="text-[10px] font-black uppercase text-cyan-400 tracking-wider">
+              USD BCV:
+            </span>
+            <span className="font-extrabold text-white font-mono">
+              Bs. {(tasasEnVivo ? tasasEnVivo.bcvUSD.promedio : tasaBCV.tasa).toFixed(2)}
+            </span>
+          </div>
+
+          {/* Tasa BCV Euro */}
+          <div className="flex items-center space-x-1.5 bg-[#091836] border border-blue-500/30 px-2.5 py-1 rounded-xl text-xs" title="Euro Oficial Banco Central de Venezuela">
+            <span className="text-[10px] font-black uppercase text-blue-400 tracking-wider">
+              EUR BCV:
+            </span>
+            <span className="font-extrabold text-white font-mono">
+              Bs. {(tasasEnVivo ? tasasEnVivo.bcvEUR.promedio : 1016.30).toFixed(2)}
+            </span>
+          </div>
+
+          {/* Tasa Binance P2P / USDT */}
+          <div className="flex items-center space-x-1.5 bg-[#091836] border border-amber-500/30 px-2.5 py-1 rounded-xl text-xs" title="Cotización Binance P2P / Paralelo">
+            <span className="text-[10px] font-black uppercase text-amber-400 tracking-wider">
+              BINANCE:
+            </span>
+            <span className="font-extrabold text-white font-mono">
+              Bs. {(tasasEnVivo ? tasasEnVivo.binanceUSDT.promedio : 1067.47).toFixed(2)}
+            </span>
+          </div>
+
+          {onRefreshTasas && (
+            <button
+              onClick={onRefreshTasas}
+              className="p-1 rounded-lg text-slate-400 hover:text-cyan-400 hover:bg-[#0c1c3f] transition-colors"
+              title="Refrescar tasas en vivo desde API"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Notificaciones con Badge 3 */}
         <button 
+          onClick={onOpenNotifications}
           className="p-2 text-slate-300 hover:text-white hover:bg-[#0c1c3f] rounded-xl transition-colors relative"
-          title="Notificaciones"
+          title="Notificaciones y Alertas"
         >
           <Bell className="w-4 h-4" />
-          <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-rose-500 text-white font-extrabold text-[9px] rounded-full flex items-center justify-center shadow-md">
+          <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-rose-500 text-white font-extrabold text-[9px] rounded-full flex items-center justify-center shadow-md animate-pulse">
             3
           </span>
         </button>
@@ -149,18 +192,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setIsProfileMenuOpen(false);
                   onOpenChangePassword();
                 }}
-                className="w-full px-4 py-2.5 text-left hover:bg-[#0c1c3f] text-slate-200 flex items-center space-x-2.5 font-medium transition-colors"
+                className="w-full text-left px-4 py-2.5 hover:bg-[#0c1c3f] text-slate-200 hover:text-white flex items-center space-x-2"
               >
                 <KeyRound className="w-4 h-4 text-cyan-400" />
                 <span>Cambiar Contraseña</span>
               </button>
+
+              <div className="border-t border-cyan-500/20 my-1" />
 
               <button
                 onClick={() => {
                   setIsProfileMenuOpen(false);
                   onLogout();
                 }}
-                className="w-full px-4 py-2.5 text-left hover:bg-rose-950/40 text-rose-400 flex items-center space-x-2.5 font-medium transition-colors"
+                className="w-full text-left px-4 py-2.5 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 flex items-center space-x-2 font-bold"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Cerrar Sesión</span>

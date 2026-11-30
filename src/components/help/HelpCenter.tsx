@@ -21,7 +21,7 @@ interface HelpCenterProps {
 }
 
 export const HelpCenter: React.FC<HelpCenterProps> = ({ tasaBCV }) => {
-  const [activeSection, setActiveSection] = useState<'flujo' | 'simulador' | 'glosario' | 'roles' | 'supabase_sql'>('flujo');
+  const [activeSection, setActiveSection] = useState<'flujo' | 'simulador' | 'glosario' | 'roles'>('flujo');
   const [sqlCopiado, setSqlCopiado] = useState(false);
 
   const supabaseSqlScript = `-- ============================================================================
@@ -191,18 +191,6 @@ FOR EACH ROW EXECUTE FUNCTION public.trg_prevent_invoice_edit();`;
           <BookOpen className="w-4 h-4" />
           <span>Glosario Tributario Venezolano</span>
         </button>
-
-        <button
-          onClick={() => setActiveSection('supabase_sql')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 ${
-            activeSection === 'supabase_sql'
-              ? 'bg-sd-electric text-white shadow-md'
-              : 'bg-white dark:bg-sd-charcoal text-slate-600 dark:text-sd-silver hover:text-white'
-          }`}
-        >
-          <Database className="w-4 h-4" />
-          <span>Backend Supabase & Script SQL</span>
-        </button>
       </div>
 
       {/* Contenido Dinámico */}
@@ -298,33 +286,6 @@ FOR EACH ROW EXECUTE FUNCTION public.trg_prevent_invoice_edit();`;
         </div>
       ) : activeSection === 'simulador' ? (
         <InvoiceSimulator tasaInicial={tasaBCV} />
-      ) : activeSection === 'supabase_sql' ? (
-        /* Tab Supabase SQL Script */
-        <div className="bg-white dark:bg-sd-obsidian rounded-2xl border border-slate-200 dark:border-sd-charcoal p-6 space-y-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center space-x-2">
-                <Database className="w-5 h-5 text-sd-electric" />
-                <span>Script SQL Completo para Supabase (rdyplxiwuodgsxziauzd)</span>
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-sd-silver mt-0.5">
-                Copia y pega este script en el <a href="https://supabase.com/dashboard/project/rdyplxiwuodgsxziauzd/sql/new" target="_blank" rel="noreferrer" className="text-sd-cyan font-bold hover:underline">SQL Editor de tu proyecto Supabase</a> para crear las tablas, índices, triggers de inmutabilidad y políticas RLS.
-              </p>
-            </div>
-
-            <button
-              onClick={handleCopiarSql}
-              className="px-4 py-2 bg-sd-electric hover:bg-blue-600 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center space-x-1.5 active:scale-95"
-            >
-              {sqlCopiado ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
-              <span>{sqlCopiado ? '¡Copiado!' : 'Copiar Script SQL'}</span>
-            </button>
-          </div>
-
-          <div className="bg-slate-950 text-slate-200 p-4 rounded-xl font-mono text-xs overflow-x-auto max-h-[450px] border border-slate-800">
-            <pre>{supabaseSqlScript}</pre>
-          </div>
-        </div>
       ) : (
         /* Glosario Tributario */
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

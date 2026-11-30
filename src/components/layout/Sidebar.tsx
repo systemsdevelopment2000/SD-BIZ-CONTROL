@@ -11,11 +11,11 @@ import {
   Scale,
   BarChart3,
   Settings,
-  ShieldAlert,
+  ShieldCheck,
   HelpCircle,
   ChevronRight,
-  ChevronDown,
-  Menu
+  ChevronLeft,
+  Store
 } from 'lucide-react';
 
 export type TabType = 
@@ -29,6 +29,8 @@ export type TabType =
   | 'accounting' 
   | 'fiscal' 
   | 'reports'
+  | 'users'
+  | 'settings'
   | 'pos'
   | 'help';
 
@@ -56,7 +58,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'accounting' as TabType, label: 'Contabilidad', icon: BookOpen, hasSubmenu: false },
     { id: 'fiscal' as TabType, label: 'Impuestos y Fiscal', icon: Scale, hasSubmenu: true },
     { id: 'reports' as TabType, label: 'Reportes y Análisis', icon: BarChart3, hasSubmenu: false },
-    { id: 'pos' as TabType, label: 'Punto de Venta (POS)', icon: ShoppingCart, hasSubmenu: false },
+    { id: 'pos' as TabType, label: 'Punto de Venta (POS)', icon: Store, hasSubmenu: false },
+    { id: 'users' as TabType, label: 'Usuarios y Roles', icon: ShieldCheck, hasSubmenu: false },
+    { id: 'settings' as TabType, label: 'Configuración', icon: Settings, hasSubmenu: false },
     { id: 'help' as TabType, label: 'Centro de Ayuda', icon: HelpCircle, hasSubmenu: false },
   ];
 
@@ -66,37 +70,51 @@ export const Sidebar: React.FC<SidebarProps> = ({
         isCollapsed ? 'w-16' : 'w-64'
       }`}
     >
-      {/* Cabecera del Sidebar con Logo Oficial Futurista */}
-      <div className="h-24 flex items-center justify-between px-4 border-b border-cyan-500/15">
+      {/* Cabecera del Sidebar con Logo Oficial y Botón de Colapso */}
+      <div className={`h-20 flex items-center border-b border-cyan-500/15 ${isCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
         {!isCollapsed ? (
-          <div className="flex items-center space-x-3 overflow-hidden">
-            <img 
-              src="/logo.png" 
-              alt="SD BIZ CONTROL" 
-              className="w-12 h-12 object-contain drop-shadow-[0_0_12px_rgba(5,228,253,0.5)]" 
-            />
-            <div className="flex flex-col">
-              <span className="font-black text-base text-white tracking-tight leading-none">
-                SD BIZ CONTROL
-              </span>
-              <span className="text-[9px] font-black text-cyan-400 tracking-[0.2em] uppercase mt-1">
-                CONTROL EMPRESARIAL
-              </span>
+          <>
+            <div className="flex items-center space-x-3 overflow-hidden">
+              <img 
+                src="/logo.png" 
+                alt="SD BIZ CONTROL" 
+                className="w-10 h-10 object-contain drop-shadow-[0_0_12px_rgba(5,228,253,0.5)]" 
+              />
+              <div className="flex flex-col">
+                <span className="font-black text-sm text-white tracking-tight leading-none">
+                  SD BIZ CONTROL
+                </span>
+                <span className="text-[8px] font-black text-cyan-400 tracking-[0.2em] uppercase mt-1">
+                  CONTROL EMPRESARIAL
+                </span>
+              </div>
             </div>
-          </div>
+
+            <button
+              onClick={() => setIsCollapsed(true)}
+              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#0c1c3f] transition-colors"
+              title="Colapsar menú lateral"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          </>
         ) : (
-          <div className="mx-auto">
+          <button
+            onClick={() => setIsCollapsed(false)}
+            className="flex items-center justify-center p-1 rounded-lg hover:bg-[#0c1c3f] transition-all"
+            title="Expandir menú lateral"
+          >
             <img 
               src="/logo.png" 
               alt="SD" 
               className="w-9 h-9 object-contain drop-shadow-[0_0_8px_rgba(5,228,253,0.5)]" 
             />
-          </div>
+          </button>
         )}
       </div>
 
       {/* Lista de Navegación Vertical */}
-      <nav className="flex-1 py-4 px-2 space-y-1 overflow-y-auto">
+      <nav className="flex-1 py-3 px-2 space-y-1 overflow-y-auto">
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -104,14 +122,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div key={item.id}>
               <button
                 onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-bold transition-all group ${
+                className={`w-full flex items-center rounded-xl py-2.5 text-xs font-bold transition-all group ${
+                  isCollapsed ? 'justify-center px-0' : 'justify-between px-3.5'
+                } ${
                   isActive
                     ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-[0_0_15px_rgba(2,95,245,0.5)]'
                     : 'text-slate-300 hover:bg-[#0c1c3f] hover:text-white'
                 }`}
-                title={isCollapsed ? item.label : undefined}
+                title={item.label}
               >
-                <div className="flex items-center space-x-3 truncate">
+                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} truncate`}>
                   <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-cyan-400'}`} />
                   {!isCollapsed && <span className="truncate">{item.label}</span>}
                 </div>
@@ -140,11 +160,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {/* Onda de luz y versión en pie del Sidebar */}
-      {!isCollapsed && (
-        <div className="p-4 border-t border-cyan-500/15 relative overflow-hidden text-center">
+      {!isCollapsed ? (
+        <div className="p-3 border-t border-cyan-500/15 relative overflow-hidden text-center">
           <div className="absolute -bottom-6 -left-6 w-36 h-20 bg-cyan-500/20 rounded-full blur-xl pointer-events-none" />
-          <p className="text-[11px] font-bold text-slate-300">SD BIZ CONTROL v1.0.0</p>
-          <p className="text-[10px] text-cyan-400/80 font-medium">© Systems Development</p>
+          <p className="text-[10px] font-bold text-slate-300">SD BIZ CONTROL v1.0.0</p>
+          <p className="text-[9px] text-cyan-400/80 font-medium">© Systems Development</p>
+        </div>
+      ) : (
+        <div className="p-2 border-t border-cyan-500/15 text-center">
+          <span className="text-[9px] font-bold text-cyan-400 font-mono">v1.0</span>
         </div>
       )}
     </aside>

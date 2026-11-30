@@ -11,6 +11,7 @@ import {
   ASIENTOS_DEMO 
 } from './services/mockData';
 import { getTasaVigenteBCV } from './services/bcvService';
+import { fetchTasasEnVivo, TasasEnVivo, TASAS_DEFAULT } from './services/tasasLiveService';
 import { Empresa, Sucursal, FacturaVenta, Producto, MovimientoKardex, AsientoContable } from './types';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar, TabType } from './components/layout/Sidebar';
@@ -23,7 +24,11 @@ import { FiscalManager } from './components/fiscal/FiscalManager';
 import { FinanceScreen } from './components/finance/FinanceScreen';
 import { AccountingScreen } from './components/accounting/AccountingScreen';
 import { ClientsScreen } from './components/clients/ClientsScreen';
+import { SuppliersScreen } from './components/suppliers/SuppliersScreen';
 import { ReportsScreen } from './components/reports/ReportsScreen';
+import { UsersAndRolesScreen } from './components/users/UsersAndRolesScreen';
+import { SettingsScreen } from './components/settings/SettingsScreen';
+import { NotificationsDrawer } from './components/notifications/NotificationsDrawer';
 import { HelpCenter } from './components/help/HelpCenter';
 import { checkSupabaseConnection } from './services/supabaseClient';
 import { LoginScreen } from './components/auth/LoginScreen';
@@ -40,6 +45,10 @@ export const App: React.FC = () => {
   const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+
+  // Estado de Tasas en Vivo
+  const [tasasEnVivo, setTasasEnVivo] = useState<TasasEnVivo>(TASAS_DEFAULT);
 
   // Estado de Autenticación
   const [currentUser, setCurrentUser] = useState<UserSession | null>(() => {
@@ -58,7 +67,7 @@ export const App: React.FC = () => {
   const [empresaActiva, setEmpresaActiva] = useState<Empresa>(EMPRESAS_DEMO[0]);
   const [sucursales] = useState<Sucursal[]>(SUCURSALES_DEMO);
   const [sucursalActiva, setSucursalActiva] = useState<Sucursal>(SUCURSALES_DEMO[0]);
-  const [tasaBCV] = useState(getTasaVigenteBCV());
+  const [tasaBCV, setTasaBCV] = useState(getTasaVigenteBCV());
 
   const [clientes, setClientes] = useState(CLIENTES_DEMO);
   const [proveedores, setProveedores] = useState(PROVEEDORES_DEMO);
@@ -75,6 +84,24 @@ export const App: React.FC = () => {
       document.documentElement.classList.remove('dark');
     }
   }, [isDarkMode]);
+
+  // Cargar tasas en tiempo real desde la API
+  const refrescarTasas = () => {
+    fetchTasasEnVivo().then(datos => {
+      setTasasEnVivo(datos);
+      if (datos.bcvUSD?.promedio) {
+        setTasaBCV(prev => ({
+          ...prev,
+          tasa: datos.bcvUSD.promedio,
+          fechaVigencia: datos.bcvUSD.fechaActualizacion
+        }));
+      }
+    });
+  };
+
+  useEffect(() => {
+    refrescarTasas();
+  }, []);
 
   // Verificar conexión Supabase al cargar
   useEffect(() => {
@@ -199,15 +226,19 @@ export const App: React.FC = () => {
         sucursalActiva={sucursalActiva}
         onSelectSucursal={setSucursalActiva}
         tasaBCV={tasaBCV}
+        tasasEnVivo={tasasEnVivo}
+        onRefreshTasas={refrescarTasas}
         isDarkMode={isDarkMode}
         toggleDarkMode={() => setIsDarkMode(!isDarkMode)}
         onOpenHelp={() => setActiveTab('help')}
+        onOpenNotifications={() => setIsNotificationsOpen(true)}
         onOpenChangePassword={() => {
           setIsMandatoryChangePassword(false);
           setIsChangePasswordOpen(true);
         }}
         onLogout={handleLogout}
         currentUser={currentUser}
+        onToggleSidebar={() => setIsSidebarCollapsed(prev => !prev)}
       />
 
       <div className="flex-1 flex overflow-hidden">
@@ -269,6 +300,21 @@ export const App: React.FC = () => {
             />
           )}
 
+          {activeTab === 'clients' && (
+            <ClientsScreen
+              empresa={empresaActiva}
+            />
+          )}
+
+          {activeTab === 'suppliers' && (
+            <SuppliersScreen
+              empresa={empresaActiva}
+              proveedores={proveedores}
+              tasaBCV={tasaBCV}
+              onCrearProveedor={(nuevo) => setProveedores([nuevo, ...proveedores])}
+            />
+          )}
+
           {activeTab === 'fiscal' && (
             <FiscalManager
               empresa={empresaActiva}
@@ -295,16 +341,24 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'clients' && (
-            <ClientsScreen
-              empresa={empresaActiva}
-            />
-          )}
-
           {activeTab === 'reports' && (
             <ReportsScreen
               empresa={empresaActiva}
               tasaBCV={tasaBCV}
+            />
+          )}
+
+          {activeTab === 'users' && (
+            <UsersAndRolesScreen
+              empresa={empresaActiva}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsScreen
+              empresa={empresaActiva}
+              tasaBCV={tasaBCV}
+              onUpdateEmpresa={setEmpresaActiva}
             />
           )}
 
@@ -313,6 +367,12 @@ export const App: React.FC = () => {
           )}
         </main>
       </div>
+
+      {/* Panel Lateral de Notificaciones (Drawer) */}
+      <NotificationsDrawer
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
+      />
 
       {/* Modal de Cambio de Contraseña */}
       <ChangePasswordModal
