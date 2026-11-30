@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Empresa, Sucursal, TasaBCV } from '../../types';
-import { Building2, MapPin, DollarSign, Bell, Moon, Sun, ShieldCheck } from 'lucide-react';
+import { Building2, MapPin, DollarSign, Bell, Moon, Sun, ShieldCheck, KeyRound, LogOut, ChevronDown } from 'lucide-react';
 
 interface NavbarProps {
   empresas: Empresa[];
@@ -13,6 +13,9 @@ interface NavbarProps {
   isDarkMode: boolean;
   toggleDarkMode: () => void;
   onOpenHelp: () => void;
+  onOpenChangePassword: () => void;
+  onLogout: () => void;
+  currentUser?: { username: string; nombre: string; rol: string };
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -25,8 +28,13 @@ export const Navbar: React.FC<NavbarProps> = ({
   tasaBCV,
   isDarkMode,
   toggleDarkMode,
-  onOpenHelp
+  onOpenHelp,
+  onOpenChangePassword,
+  onLogout,
+  currentUser = { username: 'administrador', nombre: 'Carlos Mendoza', rol: 'Superadministrador' }
 }) => {
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+
   return (
     <header className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 flex items-center justify-between sticky top-0 z-30 shadow-sm">
       {/* Izquierda: Empresa y Sucursal */}
@@ -77,7 +85,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Derecha: Tasa BCV, Modo Oscuro, Ayuda, Notificaciones */}
+      {/* Derecha: Tasa BCV, Modo Oscuro, Ayuda, Notificaciones, Perfil */}
       <div className="flex items-center space-x-2 md:space-x-3">
         {/* Tasa Oficial BCV */}
         <div className="flex items-center space-x-2 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 px-3 py-1.5 rounded-lg text-emerald-800 dark:text-emerald-300">
@@ -121,17 +129,60 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full animate-pulse" />
         </button>
 
-        {/* Perfil */}
-        <div className="flex items-center space-x-2 pl-2 border-l border-slate-200 dark:border-slate-800">
-          <div className="w-8 h-8 rounded-full bg-brand-600 text-white flex items-center justify-center font-bold text-xs shadow-sm">
-            CM
-          </div>
-          <div className="hidden xl:block text-left text-xs leading-tight">
-            <span className="font-semibold text-slate-800 dark:text-slate-200 block">Carlos Mendoza</span>
-            <span className="text-slate-500 dark:text-slate-400 text-[10px]">Administrador Master</span>
-          </div>
+        {/* Perfil con Menú Desplegable */}
+        <div className="relative pl-2 border-l border-slate-200 dark:border-slate-800">
+          <button
+            onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
+            className="flex items-center space-x-2 p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left"
+          >
+            <div className="w-8 h-8 rounded-full bg-brand-600 text-white flex items-center justify-center font-bold text-xs shadow-sm">
+              {currentUser.nombre.split(' ').map(n => n[0]).join('').slice(0, 2)}
+            </div>
+            <div className="hidden xl:block leading-tight">
+              <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs block">
+                {currentUser.nombre}
+              </span>
+              <span className="text-slate-500 dark:text-slate-400 text-[10px]">
+                {currentUser.rol}
+              </span>
+            </div>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden xl:block" />
+          </button>
+
+          {/* Menú Desplegable de Usuario */}
+          {isProfileMenuOpen && (
+            <div className="absolute right-0 mt-2 w-52 bg-white dark:bg-sd-obsidian border border-slate-200 dark:border-sd-charcoal rounded-2xl shadow-2xl py-2 z-50 text-xs">
+              <div className="px-4 py-2 border-b border-slate-100 dark:border-sd-charcoal">
+                <p className="font-bold text-slate-900 dark:text-white truncate">{currentUser.nombre}</p>
+                <p className="text-[11px] text-sd-cyan font-mono">@{currentUser.username}</p>
+              </div>
+
+              <button
+                onClick={() => {
+                  setIsProfileMenuOpen(false);
+                  onOpenChangePassword();
+                }}
+                className="w-full px-4 py-2 text-left hover:bg-slate-50 dark:hover:bg-sd-charcoal text-slate-700 dark:text-sd-pearl flex items-center space-x-2 font-medium transition-colors"
+              >
+                <KeyRound className="w-4 h-4 text-sd-electric" />
+                <span>Cambiar Contraseña</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsProfileMenuOpen(false);
+                  onLogout();
+                }}
+                className="w-full px-4 py-2 text-left hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center space-x-2 font-medium transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Cerrar Sesión</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>
   );
 };
+

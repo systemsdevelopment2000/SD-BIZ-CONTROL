@@ -24,11 +24,32 @@ import { FinanceScreen } from './components/finance/FinanceScreen';
 import { AccountingScreen } from './components/accounting/AccountingScreen';
 import { HelpCenter } from './components/help/HelpCenter';
 import { checkSupabaseConnection } from './services/supabaseClient';
+import { LoginScreen } from './components/auth/LoginScreen';
+import { ChangePasswordModal } from './components/auth/ChangePasswordModal';
+
+interface UserSession {
+  username: string;
+  nombre: string;
+  rol: string;
+  mustChangePassword?: boolean;
+}
 
 export const App: React.FC = () => {
   const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+
+  // Estado de Autenticación
+  const [currentUser, setCurrentUser] = useState<UserSession | null>(() => {
+    const saved = localStorage.getItem('sd_session');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) { return null; }
+    }
+    return null;
+  });
+
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [isMandatoryChangePassword, setIsMandatoryChangePassword] = useState(false);
 
   // Estado Central del ERP
   const [empresas] = useState<Empresa[]>(EMPRESAS_DEMO);
@@ -60,6 +81,23 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const handleLoginSuccess = (user: UserSession) => {
+    setCurrentUser(user);
+    localStorage.setItem('sd_session', JSON.stringify(user));
+
+    if (user.mustChangePassword) {
+      setIsMandatoryChangePassword(true);
+      setIsChangePasswordOpen(true);
+    }
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    localStorage.removeItem('sd_session');
+    setIsChangePasswordOpen(false);
+    setIsMandatoryChangePassword(false);
+  };
+
   // Función atómica cuando se emite una factura (Impacta Ventas, Inventario, CxC y Contabilidad)
   const handleNuevaFactura = (nuevaFactura: FacturaVenta) => {
     // 1. Agregar a Facturas
@@ -87,7 +125,7 @@ export const App: React.FC = () => {
           existenciaPosterior: existPosterior,
           documentoTipo: 'FACTURA_VENTA',
           documentoNumero: `${nuevaFactura.serie}-${nuevaFactura.numeroFactura}`,
-          usuario: 'Carlos Mendoza'
+          usuario: currentUser ? currentUser.nombre : 'Carlos Mendoza'
         });
 
         return { ...prod, stockActual: existPosterior };
@@ -143,6 +181,11 @@ export const App: React.FC = () => {
     setAsientos([nuevoAsiento, ...asientos]);
   };
 
+  // Si no está autenticado, mostrar pantalla de Login
+  if (!currentUser) {
+    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-sd-obsidian text-slate-800 dark:text-sd-pearl font-sans transition-colors">
       {/* Barra de Navegación Superior */}
@@ -157,6 +200,12 @@ export const App: React.FC = () => {
         isDarkMode={isDarkMode}
         toggleDarkMode={() => setIsDarkMode(!isDarkMode)}
         onOpenHelp={() => setActiveTab('help')}
+        onOpenChangePassword={() => {
+          setIsMandatoryChangePassword(false);
+          setIsChangePasswordOpen(true);
+        }}
+        onLogout={handleLogout}
+        currentUser={currentUser}
       />
 
       <div className="flex-1 flex overflow-hidden">
@@ -249,6 +298,20 @@ export const App: React.FC = () => {
           )}
         </main>
       </div>
+
+      {/* Modal de Cambio de Contraseña */}
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        isMandatory={isMandatoryChangePassword}
+        onClose={() => setIsChangePasswordOpen(false)}
+        onSuccess={() => {
+          if (currentUser) {
+            const updated = { ...currentUser, mustChangePassword: false };
+            setCurrentUser(updated);
+            localStorage.setItem('sd_session', JSON.stringify(updated));
+          }
+        }}
+      />
     </div>
   );
 };
