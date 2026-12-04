@@ -423,13 +423,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 interface BackupEntry {
   id: number;
   generado_en: string;
+  canal: "descarga" | "correo" | "automatico";
+  estado: "completado" | "fallido" | "en_proceso";
 }
 
 function BackupPanel() {
   const [history, setHistory] = useState<BackupEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const loadHistory = () => administration<BackupEntry[]>('backupHistory').then(setHistory);
+  const [mailReady, setMailReady] = useState(false);
+  const [notice, setNotice] = useState('');
+  const loadHistory = async () => {
+    const result = await administration<{ history: BackupEntry[]; mailReady: boolean }>('backupHistory');
+    setHistory(result.history);
+    setMailReady(result.mailReady);
+  };
   useEffect(() => { void loadHistory().catch(err => setError(err.message)); }, []);
 
   const download = async () => {
@@ -451,16 +459,35 @@ function BackupPanel() {
     }
   };
 
+  const sendBackup = async () => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await administration<{ recipients: string[] }>('backupEmail');
+      setNotice('Envío aceptado por Brevo para ' + result.recipients.join(', ') + '.');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      try { await loadHistory(); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+    }
+  };
+
   return <section className="space-y-4 rounded-2xl border border-cyan-500/20 bg-[#07142e] p-5">
     <h2 className="flex items-center gap-2 font-bold"><Database size={18} /> Respaldo de base de datos</h2>
     <p className="text-sm text-slate-300">Descarga en SQL los datos del esquema público de SD-BIZ.</p>
     <button className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold disabled:opacity-50" disabled={busy} onClick={() => void download()}>
       {busy ? 'Generando respaldo…' : 'Descargar respaldo'}
     </button>
+    <button className="ml-3 rounded-xl border border-cyan-500/40 px-4 py-2 text-sm font-bold disabled:opacity-50" disabled={busy || !mailReady} onClick={() => void sendBackup()}>
+      Enviar por correo
+    </button>
+    <p className="text-sm text-slate-300">{mailReady ? 'El respaldo por correo se programa cada 30 días.' : 'El correo requiere un remitente y destinatarios configurados.'}</p>
+    {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
     {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
     <table className="w-full text-left text-sm">
-      <thead><tr className="border-b border-cyan-500/30"><th scope="col">Respaldo</th><th scope="col">Fecha de generación</th></tr></thead>
-      <tbody>{history.map(entry => <tr key={entry.id} className="border-b border-cyan-500/10"><td className="py-2">{entry.id}</td><td>{new Date(entry.generado_en).toLocaleString('es-VE')}</td></tr>)}</tbody>
+      <thead><tr className="border-b border-cyan-500/30"><th scope="col">Respaldo</th><th scope="col">Fecha de generación</th><th scope="col">Canal</th><th scope="col">Estado</th></tr></thead>
+      <tbody>{history.map(entry => <tr key={entry.id} className="border-b border-cyan-500/10"><td className="py-2">{entry.id}</td><td>{new Date(entry.generado_en).toLocaleString('es-VE', { timeZone: 'America/Caracas' })}</td><td>{{ descarga: 'Descarga', correo: 'Correo', automatico: 'Automático' }[entry.canal]}</td><td>{{ completado: 'Completado', fallido: 'Fallido', en_proceso: 'En proceso' }[entry.estado]}</td></tr>)}</tbody>
     </table>
     {!history.length && <p className="text-sm text-slate-400">Todavía no hay respaldos registrados.</p>}
   </section>;

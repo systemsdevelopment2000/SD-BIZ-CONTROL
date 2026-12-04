@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { mailSettings, sendDatabaseBackup } from '../server/respaldo.js';
 
 function checked(result) {
   if (result.error) throw result.error;
@@ -126,7 +127,18 @@ export default async function handler(req, res) {
       if (!state || (input.state === 'enable' && user.archivado_en)) invalid('Estado inválido.');
       checked(await db.from('usuarios').update(state).eq('id', user.id));
     } else if (action === 'backupHistory') {
-      return res.json(checked(await db.from('respaldos').select('id,generado_en').order('id', { ascending: false }).limit(20)));
+      const history = checked(await db.from('respaldos').select('id,generado_en,canal,estado').order('id', { ascending: false }).limit(20));
+      return res.json({ history, mailReady: Boolean(mailSettings()) });
+    } else if (action === 'backupEmail') {
+      const settings = mailSettings();
+      if (!settings) invalid('El correo de respaldo está pendiente de configurar.', 503);
+      try {
+        const result = await sendDatabaseBackup(db, settings, { userId: profile.id });
+        return res.json(result);
+      } catch (error) {
+        console.error('Correo de respaldo SD-BIZ', error.code || error.message);
+        invalid('No se pudo enviar el respaldo. Revisa el historial o descarga el SQL.', 502);
+      }
     } else if (action === 'backup') {
       const sql = checked(await db.rpc('sd_respaldo_sql'));
       const created = checked(await db.from('respaldos').insert({ usuario_id: profile.id }).select('generado_en').single());
