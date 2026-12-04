@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
+import { internalAuthIdentifier } from '../server/acceso.js';
 
-const email = process.argv[2]?.trim().toLowerCase();
+const email = internalAuthIdentifier();
 const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!email || !/^[^@\s]+@[^@\s]+$/.test(email) || !url || !key) {
-  console.error('Indica el correo interno y configura SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.');
+if (!url || !key) {
+  console.error('Configura SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.');
   process.exit(1);
 }
 

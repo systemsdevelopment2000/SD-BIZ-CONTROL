@@ -7,13 +7,11 @@ import { allowsWorkspaceTab } from '../src/services/workspaceMode.ts';
 const base = 'http://127.0.0.1:54321';
 const id = '2731b077-421c-4a58-884c-6ab3154c09ee';
 const email = 'admin@example.invalid';
-const recovery = 'http://localhost:5173/?recuperacion=1';
 const token = 'test-access';
 const profile = { id, email, usuario: 'administrador', auth_user_id: id, activo: true, roles: { clave: 'admin' } };
 let password = '123456';
 let temporary = true;
 let answers = [];
-let delivered = 0;
 let lastMode;
 let recoveryLimit = false;
 const savedEnv = new Map();
@@ -22,7 +20,7 @@ const nativeFetch = globalThis.fetch;
 before(() => {
   for (const [key,value] of Object.entries({
     SUPABASE_URL: base, SUPABASE_SERVICE_ROLE_KEY: 'local-service-test',
-    VITE_SUPABASE_ANON_KEY: 'local-public-test', SD_RECOVERY_URL: recovery
+    VITE_SUPABASE_ANON_KEY: 'local-public-test'
   })) {
     savedEnv.set(key, process.env[key]);
     process.env[key] = value;
@@ -58,11 +56,6 @@ before(() => {
         return output(null);
       case '/rest/v1/rpc/sd_intento_recuperacion':
         return output(recoveryLimit ? null : answers);
-      case '/auth/v1/recover':
-        assert.equal(url.searchParams.get('redirect_to'), recovery);
-        assert.equal((await req.json()).email, email);
-        delivered++;
-        return output({});
       case '/rest/v1/rpc/sd_guardar_modo':
         lastMode = (await req.json()).p_modo;
         return output(null);
@@ -106,22 +99,25 @@ test('acceso de administrador temporal, preguntas, recuperación y preferencia',
   assert.equal((await call('changePassword', { current: 'mal', next: 'nueva clave extensa' }, token)).status, 400);
   assert.equal((await call('changePassword', { current: '123456', next: 'nueva clave extensa' }, token)).status, 200);
   assert.equal((await call('login', { identifier: 'administrador', password: '123456' })).status, 401);
-  assert.equal((await call('login', { identifier: email, password })).status, 200);
+  assert.equal((await call('login', { identifier: email, password })).status, 401);
 
-  const correct = ['Luz de invierno', 'Mi segunda frase'];
+  const correct = ['Luz de invierno sobre olas', 'Mi segunda frase con viento'];
+  assert.equal((await call('recover', { identifier: 'administrador', answers: correct, next: 'sin preguntas registradas' })).status, 400);
   assert.equal((await call('saveSecurityQuestions', { current: 'mal', answers: correct }, token)).status, 401);
   assert.equal((await call('saveSecurityQuestions', { current: password, answers: correct }, token)).status, 200);
   assert.equal(answers.length, 2);
   assert.ok(answers.every((hash, index) => !hash.includes(correct[index])));
 
-  const missing = await call('recover', { identifier: 'inexistente', answers: correct });
-  assert.deepEqual(await call('recover', { identifier: 'administrador', answers: ['incorrecta', 'otra frase'] }), missing);
-  assert.equal(delivered, 0);
-  assert.deepEqual(await call('recover', { identifier: 'administrador', answers: correct }), missing);
-  assert.equal(delivered, 1);
+  const next = 'una nueva contraseña local';
+  const missing = await call('recover', { identifier: 'inexistente', answers: correct, next });
+  assert.equal(missing.status, 400);
+  assert.deepEqual(await call('recover', { identifier: 'administrador', answers: ['respuesta inventada', 'otra frase inventada'], next }), missing);
+  assert.equal((await call('recover', { identifier: 'administrador', answers: correct, next })).status, 200);
+  assert.equal((await call('login', { identifier: 'administrador', password: next })).status, 200);
+  assert.equal((await call('login', { identifier: 'administrador', password: 'nueva clave extensa' })).status, 401);
   recoveryLimit = true;
-  assert.deepEqual(await call('recover', { identifier: 'administrador', answers: correct }), missing);
-  assert.equal(delivered, 1);
+  assert.deepEqual(await call('recover', { identifier: 'administrador', answers: correct, next: 'reintento con otra clave' }), missing);
+  assert.equal(password, next);
 
   assert.equal((await call('saveWorkspaceMode', { mode: 'otro' }, token)).status, 400);
   assert.equal((await call('saveWorkspaceMode', { mode: 'lite' }, token)).status, 200);
@@ -129,12 +125,14 @@ test('acceso de administrador temporal, preguntas, recuperación y preferencia',
 });
 
 test('respuestas saladas y normalización de preguntas', async () => {
-  const value = 'Café de prueba';
-  const hashes = await Promise.all([hashAnswer(value), hashAnswer('Otra frase')]);
+  const value = 'Café de prueba con nieve';
+  const hashes = await Promise.all([hashAnswer(value), hashAnswer('Otra frase con viento')]);
   assert.notEqual(await hashAnswer(value), hashes[0]);
-  assert.equal(await checkAnswers([' CAFÉ   de prueba ', 'otra frase'], hashes), true);
-  assert.equal(await checkAnswers(['incorrecta', 'otra frase'], hashes), false);
-  assert.equal(validAnswers([' Repetida ', 'repetida']), false);
+  assert.equal(await checkAnswers([' CAFÉ   de prueba con nieve ', 'otra frase con viento'], hashes), true);
+  assert.equal(await checkAnswers(['incorrecta', 'otra frase con viento'], hashes), false);
+  assert.equal(validAnswers([' frase larga repetida ', 'frase larga repetida']), false);
+  assert.equal(validAnswers(['corta', 'frase larga distinta']), false);
+  assert.equal(await checkAnswers(['Café de prueba con nieve', 'Otra frase con viento'], []), false);
 });
 
 test('Lite conserva la operación básica y Pro admite todos los módulos sujetos a permisos', () => {

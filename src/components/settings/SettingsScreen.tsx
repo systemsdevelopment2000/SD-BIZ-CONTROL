@@ -138,7 +138,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </span>
             </div>
             <span className="font-mono text-xs text-slate-400 block mt-0.5">
-              {profile?.email}
+              {profile?.usuario}
             </span>
             <div className="flex items-center gap-2 mt-2 text-[11px] text-slate-300">
               <span className="bg-[#040d1e] px-2.5 py-0.5 rounded-md border border-cyan-500/20">

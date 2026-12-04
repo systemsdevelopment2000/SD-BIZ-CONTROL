@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
 const script = fileURLToPath(new URL('../scripts/crear-admin.js', import.meta.url));
-const email = 'admin@example.invalid';
 
 test('el alta local crea administrador con clave inicial y cambio obligatorio', async (t) => {
   let authInput;
@@ -24,7 +23,7 @@ test('el alta local crea administrador con clave inicial y cambio obligatorio', 
       for await (const part of req) raw += part;
       if (url.pathname === '/auth/v1/admin/users') {
         authInput = JSON.parse(raw);
-        return done({ id: 'auth-admin', email, app_metadata: authInput.app_metadata, user_metadata: {} });
+        return done({ id: 'auth-admin', email: authInput.email, app_metadata: authInput.app_metadata, user_metadata: {} });
       }
       if (url.pathname === '/rest/v1/usuarios') {
         profile = JSON.parse(raw);
@@ -45,13 +44,14 @@ test('el alta local crea administrador con clave inicial y cambio obligatorio', 
     SD_ADMIN_PASSWORD: '',
     SD_ALLOW_REMOTE_BOOTSTRAP: ''
   };
-  await run(process.execPath, [script, email], { env, timeout: 5000 });
+  await run(process.execPath, [script], { env, timeout: 5000 });
   assert.equal(authInput.password, '123456');
+  assert.match(authInput.email, /^.+@cuentas\.sd-biz\.invalid$/);
   assert.equal(authInput.app_metadata.cambio_clave, true);
   assert.equal(profile.usuario, 'administrador');
   assert.equal(profile.rol_id, 'rol-admin');
   assert.equal(profile.auth_user_id, 'auth-admin');
-  await assert.rejects(run(process.execPath, [script, email], { env, timeout: 5000 }), /El usuario administrador ya existe/);
+  await assert.rejects(run(process.execPath, [script], { env, timeout: 5000 }), /El usuario administrador ya existe/);
 });
 
 test('el script bloquea la clave de arranque conocida en un entorno remoto', async () => {
@@ -62,5 +62,5 @@ test('el script bloquea la clave de arranque conocida en un entorno remoto', asy
     SD_ADMIN_PASSWORD: '123456',
     SD_ALLOW_REMOTE_BOOTSTRAP: 'yes'
   };
-  await assert.rejects(run(process.execPath, [script, email], { env, timeout: 5000 }), /clave temporal de al menos 12 caracteres/);
+  await assert.rejects(run(process.execPath, [script], { env, timeout: 5000 }), /clave temporal de al menos 12 caracteres/);
 });

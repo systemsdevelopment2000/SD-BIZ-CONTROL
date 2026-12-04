@@ -8,7 +8,7 @@ const normalize = value => typeof value === 'string'
 
 export function validAnswers(values) {
   return Array.isArray(values) && values.length === 2 &&
-    values.every(value => typeof value === 'string' && value.length <= 120 && normalize(value).length >= 4) &&
+    values.every(value => typeof value === 'string' && value.length <= 120 && normalize(value).length >= 16) &&
     normalize(values[0]) !== normalize(values[1]);
 }
 
@@ -19,8 +19,7 @@ export async function hashAnswer(value) {
 }
 
 export async function checkAnswers(answers, hashes) {
-  if (hashes.length === 0) return true;
-  if (!validAnswers(answers) || hashes.length !== 2) return false;
+  if (!validAnswers(answers) || !Array.isArray(hashes) || hashes.length !== 2) return false;
   const matches = await Promise.all(hashes.map(async (stored, index) => {
     if (!/^[0-9a-f]{32}:[0-9a-f]{64}$/.test(stored)) return false;
     const [salt, expected] = stored.split(':');
@@ -30,19 +29,26 @@ export async function checkAnswers(answers, hashes) {
   return matches.every(Boolean);
 }
 
-export async function findLoginProfile(db, identifier) {
+export function normalizeUsername(identifier) {
   if (typeof identifier !== 'string') return null;
   const value = identifier.trim().toLowerCase();
-  if (!value || value.length > 150) return null;
-  const lookup = db.from('usuarios').select('id,email,auth_user_id,activo,archivado_en');
-  if (value.includes('@')) {
-    if (!/^[^@\s]+@[^@\s]+$/.test(value)) return null;
-    const { data, error } = await lookup.eq('email', value).maybeSingle();
-    if (error) throw error;
-    return data;
-  }
-  if (!/^[a-z\d._-]{3,40}$/.test(value)) return null;
-  const { data, error } = await lookup.eq('usuario', value).maybeSingle();
+  return /^[a-z\d._-]{3,40}$/.test(value) ? value : null;
+}
+
+export function internalAuthIdentifier() {
+  return randomBytes(18).toString('hex') + '@cuentas.sd-biz.invalid';
+}
+
+export function validPassword(password) {
+  return typeof password === 'string' && password.length >= 10 && Buffer.byteLength(password, 'utf8') <= 72;
+}
+
+export async function findLoginProfile(db, identifier) {
+  const value = normalizeUsername(identifier);
+  if (!value) return null;
+  const { data, error } = await db.from('usuarios')
+    .select('id,email,auth_user_id,activo,archivado_en')
+    .eq('usuario', value).maybeSingle();
   if (error) throw error;
   return data;
 }

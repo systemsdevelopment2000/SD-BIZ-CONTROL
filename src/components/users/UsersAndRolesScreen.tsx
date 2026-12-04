@@ -157,7 +157,7 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
   const [editingRole, setEditingRole] = useState<CustomRole | null>(null);
   const abrirUsuario = (user: Profile | null) => {
     setEditUser(user);
-    setNuevoUsername(user?.email ?? '');
+    setNuevoUsername(user?.usuario ?? '');
     setNuevoNombre(user?.nombre_completo ?? '');
     setNuevoDepartamento(user?.departamento ?? '');
     setNuevoRol(user?.rol_id ?? roles.find(role => !role.esSistema)?.id ?? '');
@@ -195,7 +195,7 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
   const handleCrearUsuario = async (event: React.FormEvent) => {
     event.preventDefault();
     const saved = await ejecutar(editUser ? 'editUser' : 'createUser', {
-      id: editUser?.id, email: nuevoUsername, nombre: nuevoNombre,
+      id: editUser?.id, usuario: nuevoUsername, nombre: nuevoNombre,
       departamento: nuevoDepartamento, rol: nuevoRol
     });
     if (saved) setModalNuevoUsuario(false);
@@ -546,7 +546,7 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Buscar por usuario, nombre o correo..."
+                placeholder="Buscar por usuario, nombre o usuario..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
@@ -577,10 +577,10 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
               </thead>
               <tbody className="divide-y divide-cyan-500/10 text-slate-300">
                 {usuarios.filter(user => Boolean(user.archivado_en) === showArchived &&
-                  [user.email, user.nombre_completo, user.departamento].some(value => value?.toLowerCase().includes(searchTerm.trim().toLowerCase()))
+                  [user.usuario, user.nombre_completo, user.departamento].some(value => value?.toLowerCase().includes(searchTerm.trim().toLowerCase()))
                 ).map((usr) => (
                   <tr key={usr.id} className="hover:bg-[#0c1f47]/50 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-cyan-400">{usr.email}</td>
+                    <td className="py-3 px-4 font-mono font-bold text-cyan-400">{usr.usuario}</td>
                     <td className="py-3 px-4 font-bold text-white">{usr.nombre_completo}</td>
                     <td className="py-3 px-4">
                       <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-blue-500/20 text-cyan-300 border border-blue-500/30">
@@ -640,11 +640,11 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
             <form onSubmit={handleCrearUsuario} className="space-y-3.5 text-xs">
               <label className="block">Departamento <input className="block w-full rounded-lg bg-[#040d1e] p-2" value={nuevoDepartamento} onChange={event => setNuevoDepartamento(event.target.value)} /></label>
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Correo electrónico</label>
+                <label className="block text-slate-300 font-semibold mb-1">Nombre de usuario</label>
                 <input
-                  type="email"
+                  type="text" minLength={3} maxLength={40} autoCapitalize="none"
                   required
-                  placeholder="pedro@empresa.com"
+                  placeholder="ejemplo.usuario"
                   value={nuevoUsername}
                   onChange={(e) => setNuevoUsername(e.target.value)}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white font-mono lowercase focus:border-cyan-400 outline-none"

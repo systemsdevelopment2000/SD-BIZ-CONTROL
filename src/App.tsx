@@ -1,6 +1,5 @@
-import { ResetPassword } from './components/auth/PasswordRecovery';
 import { allowsWorkspaceTab, type WorkspaceMode } from './services/workspaceMode';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   EMPRESAS_DEMO, 
   SUCURSALES_DEMO, 
@@ -52,8 +51,6 @@ export const App: React.FC = () => {
   const [demoMode, setDemoMode] = useState<WorkspaceMode>('pro');
   const [modePending, setModePending] = useState(false);
   const [modeError, setModeError] = useState('');
-  const [recovery, setRecovery] = useState(false);
-  const recoveryRef = useRef(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 
   // Estado de Tasas en Vivo
@@ -126,12 +123,6 @@ export const App: React.FC = () => {
     let request = 0;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const id = ++request;
-      if (session && (event === 'PASSWORD_RECOVERY' || recoveryRef.current ||
-        new URLSearchParams(location.search).get('recuperacion') === '1')) {
-        recoveryRef.current = true;
-        setRecovery(true);
-        return;
-      }
       if (!session) {
         setAccount(null);
         if (event === 'SIGNED_OUT') setCurrentUser(null);
@@ -144,7 +135,7 @@ export const App: React.FC = () => {
           setSessionError('');
           setAccount(info);
           setCurrentUser({
-            username: info.profile.usuario || info.profile.email,
+            username: info.profile.usuario || 'Usuario',
             nombre: info.profile.nombre_completo,
             rol: info.profile.roles?.nombre || 'Usuario',
             mustChangePassword: info.mustChangePassword
@@ -296,18 +287,6 @@ export const App: React.FC = () => {
 
     setAsientos([nuevoAsiento, ...asientos]);
   };
-
-  if (recovery) {
-    return <ResetPassword onClose={() => {
-      const url = new URL(location.href);
-      url.searchParams.delete('recuperacion');
-      url.hash = '';
-      history.replaceState(null, '', url);
-      recoveryRef.current = false;
-      setRecovery(false);
-      handleLogout();
-    }} />;
-  }
 
   // Si no está autenticado, mostrar pantalla de Login
   if (!currentUser) {

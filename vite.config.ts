@@ -7,7 +7,6 @@ export default defineConfig(({ mode }) => {
   process.env.SUPABASE_URL ??= env.SUPABASE_URL || env.VITE_SUPABASE_URL;
   process.env.SUPABASE_SERVICE_ROLE_KEY ??= env.SUPABASE_SERVICE_ROLE_KEY;
   if (env.VITE_SUPABASE_ANON_KEY) process.env.VITE_SUPABASE_ANON_KEY ??= env.VITE_SUPABASE_ANON_KEY;
-  if (env.SD_RECOVERY_URL) process.env.SD_RECOVERY_URL ??= env.SD_RECOVERY_URL;
 
   return {
     plugins: [

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { checkAnswers, findLoginProfile, hashAnswer, validAnswers } from '../server/acceso.js';
+import { checkAnswers, findLoginProfile, hashAnswer, internalAuthIdentifier, normalizeUsername, validAnswers, validPassword } from '../server/acceso.js';
 
 function checked(result) {
   if (result.error) throw result.error;
@@ -22,27 +22,23 @@ export default async function handler(req, res) {
   try {
     const { action, ...input } = req.body || {};
     const authKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
-    if (action === 'login' || action === 'recover') {
+    if (action === 'recover') {
+      if (!validPassword(input.next)) invalid('Usa una contraseña nueva de 10 a 72 bytes.');
+      const identity = await findLoginProfile(db, input.identifier);
+      const recoveryError = 'No se pudo restablecer la contraseña. Verifica el usuario y las respuestas o intenta más tarde.';
+      if (!identity?.activo || identity.archivado_en || !identity.auth_user_id) invalid(recoveryError, 400);
+      const hashes = checked(await db.rpc('sd_intento_recuperacion', { p_usuario: identity.id }));
+      if (!await checkAnswers(input.answers, hashes)) invalid(recoveryError, 400);
+      checked(await db.auth.admin.updateUserById(identity.auth_user_id, {
+        password: input.next, app_metadata: { cambio_clave: false }
+      }));
+      return res.json({ ok: true });
+    }
+
+    if (action === 'login') {
       if (!authKey) invalid('El acceso de Supabase está pendiente de configurar.', 503);
       const client = createClient(url, authKey, { auth: { persistSession: false, autoRefreshToken: false } });
-      const recoveryUrl = process.env.SD_RECOVERY_URL;
-      if (action === 'recover' && !recoveryUrl) invalid('La recuperación por correo está pendiente de configurar.', 503);
       const identity = await findLoginProfile(db, input.identifier);
-
-      if (action === 'recover') {
-        if (identity?.activo && !identity.archivado_en && identity.auth_user_id) {
-          const hashes = checked(await db.rpc('sd_intento_recuperacion', { p_usuario: identity.id }));
-          if (hashes && await checkAnswers(input.answers, hashes)) {
-            const account = await db.auth.admin.getUserById(identity.auth_user_id);
-            if (!account.error && account.data.user && !account.data.user.app_metadata.cambio_clave) {
-              const result = await client.auth.resetPasswordForEmail(identity.email, { redirectTo: recoveryUrl });
-              if (result.error) console.error('Recuperación SD-BIZ', result.error.code || result.error.name);
-            }
-          }
-        }
-        return res.json({ ok: true });
-      }
-
       if (!identity?.activo || identity.archivado_en || !identity.auth_user_id ||
           typeof input.password !== 'string' || input.password.length > 256) {
         invalid('Verifica el usuario y la contraseña.', 401);
@@ -62,7 +58,7 @@ export default async function handler(req, res) {
     if (!profile?.activo || profile.archivado_en) invalid('Cuenta sin acceso.', 403);
     const admin = profile.roles?.clave === 'admin';
     if (action === 'changePassword') {
-      if (typeof input.next !== 'string' || input.next.length < 10 || input.next.length > 72 || input.next === input.current) invalid('Usa una contraseña nueva de 10 a 72 caracteres.');
+      if (!validPassword(input.next) || input.next === input.current) invalid('Usa una contraseña nueva de al menos 10 caracteres y hasta 72 bytes.');
       const verifier = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
       const proof = await verifier.auth.signInWithPassword({ email: auth.data.user.email, password: input.current });
       if (proof.error) invalid('La contraseña actual es incorrecta.');
@@ -75,7 +71,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'saveSecurityQuestions') {
-      if (!validAnswers(input.answers)) invalid('Escribe dos respuestas distintas de 4 a 120 caracteres.');
+      if (!validAnswers(input.answers)) invalid('Escribe dos respuestas distintas de 16 a 120 caracteres.');
       if (typeof input.current !== 'string' || !input.current || input.current.length > 256) invalid('Confirma tu contraseña actual.');
       if (!authKey) invalid('El acceso de Supabase está pendiente de configurar.', 503);
       const verifier = createClient(url, authKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -139,24 +135,18 @@ export default async function handler(req, res) {
       if (role.clave === 'admin') invalid('El rol administrador tiene acceso completo.');
       checked(await db.from('roles_permisos').upsert({ rol_id: input.id, permisos: input.permisos }));
     } else if (action === 'createUser' || action === 'editUser') {
-      const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+      const usuario = normalizeUsername(input.usuario);
       const nombre = typeof input.nombre === 'string' ? input.nombre.trim() : '';
-      if (!email || !nombre || !input.rol) invalid('Completa correo, nombre y rol.');
+      if (!usuario || !nombre || !input.rol) invalid('Completa usuario (3 a 40 caracteres con letras, números, puntos o guiones), nombre y rol.');
       const role = checked(await db.from('roles').select('id,clave').eq('id', input.rol).single());
       if (role.clave === 'admin') invalid('El rol administrador está reservado.');
-      const values = { nombre_completo: nombre, departamento: input.departamento || null, rol_id: role.id };
+      const values = { usuario, nombre_completo: nombre, departamento: input.departamento || null, rol_id: role.id };
       if (action === 'editUser') {
-        const target = checked(await db.from('usuarios').select('id,email,auth_user_id,roles(clave)').eq('id', input.id).single());
+        const target = checked(await db.from('usuarios').select('id,roles(clave)').eq('id', input.id).single());
         if (target.roles?.clave === 'admin') invalid('La cuenta administradora está protegida.');
-        const emailChanged = target.email !== email;
-        if (emailChanged) checked(await db.auth.admin.updateUserById(target.auth_user_id, { email, email_confirm: true }));
-        try {
-          checked(await db.from('usuarios').update({ ...values, email }).eq('id', target.id).select('id').single());
-        } catch (error) {
-          if (emailChanged) await db.auth.admin.updateUserById(target.auth_user_id, { email: target.email, email_confirm: true });
-          throw error;
-        }
+        checked(await db.from('usuarios').update(values).eq('id', target.id).select('id').single());
       } else {
+        const email = internalAuthIdentifier();
         const password = randomBytes(18).toString('base64url');
         const { user } = checked(await db.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { cambio_clave: true } }));
         try {
