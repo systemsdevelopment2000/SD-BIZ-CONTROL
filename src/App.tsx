@@ -30,7 +30,8 @@ import { UsersAndRolesScreen } from './components/users/UsersAndRolesScreen';
 import { SettingsScreen } from './components/settings/SettingsScreen';
 import { NotificationsDrawer } from './components/notifications/NotificationsDrawer';
 import { HelpCenter } from './components/help/HelpCenter';
-import { checkSupabaseConnection } from './services/supabaseClient';
+import { administration, SessionData } from './services/administration';
+import { checkSupabaseConnection, supabase } from './services/supabaseClient';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { ChangePasswordModal } from './components/auth/ChangePasswordModal';
 
@@ -39,6 +40,7 @@ interface UserSession {
   nombre: string;
   rol: string;
   mustChangePassword?: boolean;
+  demo?: boolean;
 }
 
 export const App: React.FC = () => {
@@ -51,14 +53,9 @@ export const App: React.FC = () => {
   const [tasasEnVivo, setTasasEnVivo] = useState<TasasEnVivo>(TASAS_DEFAULT);
 
   // Estado de Autenticación
-  const [currentUser, setCurrentUser] = useState<UserSession | null>(() => {
-    const saved = localStorage.getItem('sd_session');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { return null; }
-    }
-    return null;
-  });
-
+  const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
+  const [account, setAccount] = useState<SessionData | null>(null);
+  const [sessionError, setSessionError] = useState('');
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isMandatoryChangePassword, setIsMandatoryChangePassword] = useState(false);
 
@@ -111,21 +108,74 @@ export const App: React.FC = () => {
   }, []);
 
   const handleLoginSuccess = (user: UserSession) => {
+    setActiveTab('dashboard');
     setCurrentUser(user);
-    localStorage.setItem('sd_session', JSON.stringify(user));
-
-    if (user.mustChangePassword) {
-      setIsMandatoryChangePassword(true);
-      setIsChangePasswordOpen(true);
-    }
   };
+
+  useEffect(() => {
+    localStorage.removeItem('sd_user_password');
+    localStorage.removeItem('sd_session');
+    let current = true;
+    let request = 0;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const id = ++request;
+      if (!session) {
+        setAccount(null);
+        if (event === 'SIGNED_OUT') setCurrentUser(null);
+        return;
+      }
+      window.setTimeout(async () => {
+        try {
+          const info = await administration<SessionData>('session');
+          if (!current || id !== request) return;
+          setSessionError('');
+          setAccount(info);
+          setCurrentUser({
+            username: info.profile.email,
+            nombre: info.profile.nombre_completo,
+            rol: info.profile.roles?.nombre || 'Usuario',
+            mustChangePassword: info.mustChangePassword
+          });
+          if (info.company) setEmpresaActiva(previous => ({ ...previous, ...info.company, id: previous.id }));
+          if (info.mustChangePassword) {
+            setIsMandatoryChangePassword(true);
+            setIsChangePasswordOpen(true);
+          }
+        } catch (err) {
+          if (!current || id !== request) return;
+          setSessionError((err as Error).message);
+          setCurrentUser(null);
+        }
+      }, 0);
+    });
+    return () => { current = false; data.subscription.unsubscribe(); };
+  }, []);
 
   const handleLogout = () => {
     setCurrentUser(null);
-    localStorage.removeItem('sd_session');
+    setAccount(null);
+    setActiveTab('dashboard');
     setIsChangePasswordOpen(false);
     setIsMandatoryChangePassword(false);
+    void supabase.auth.signOut();
   };
+
+  const canView = (tab: TabType) => {
+    if (tab === 'dashboard' || tab === 'help' || tab === 'settings') return true;
+    if (tab === 'users') return Boolean(account?.admin);
+    if (account?.admin || currentUser?.demo) return true;
+    const modules: Partial<Record<TabType, string[]>> = {
+      sales: ['ventas'], pos: ['pos'], inventory: ['inventario'], purchases: ['compras'],
+      clients: ['clientes'], suppliers: ['proveedores'], fiscal: ['libros', 'retenciones'],
+      finance: ['finanzas'], accounting: ['contabilidad'], reports: ['reportes']
+    };
+    return modules[tab]?.some(module => account?.permissions[module]?.ver === true) ?? false;
+  };
+  const permisosAlmacenes = account?.permissions.almacenes;
+  const almacenesVisibles = ALMACENES_DEMO.filter(almacen =>
+    currentUser?.demo || account?.admin || ['TOTAL', 'LECTURA'].includes(String(permisosAlmacenes?.[almacen.codigo]))
+  );
+  const visibleTab = canView(activeTab) ? activeTab : 'dashboard';
 
   // Función atómica cuando se emite una factura (Impacta Ventas, Inventario, CxC y Contabilidad)
   const handleNuevaFactura = (nuevaFactura: FacturaVenta) => {
@@ -212,7 +262,7 @@ export const App: React.FC = () => {
 
   // Si no está autenticado, mostrar pantalla de Login
   if (!currentUser) {
-    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+    return <><LoginScreen onLoginSuccess={handleLoginSuccess} />{sessionError && <p role="alert" className="fixed bottom-4 right-4 z-50 rounded bg-rose-950 p-3 text-white">{sessionError}</p>}</>;
   }
 
   return (
@@ -244,7 +294,8 @@ export const App: React.FC = () => {
       <div className="flex-1 flex overflow-hidden">
         {/* Menú Lateral Plegable */}
         <Sidebar
-          activeTab={activeTab}
+          activeTab={visibleTab}
+          canView={canView}
           setActiveTab={setActiveTab}
           isCollapsed={isSidebarCollapsed}
           setIsCollapsed={setIsSidebarCollapsed}
@@ -252,7 +303,8 @@ export const App: React.FC = () => {
 
         {/* Área Principal de Contenido */}
         <main className="flex-1 overflow-y-auto">
-          {activeTab === 'dashboard' && (
+          {currentUser.mustChangePassword ? null : <>
+          {visibleTab === 'dashboard' && (
             <Dashboard
               empresa={empresaActiva}
               facturas={facturas}
@@ -261,7 +313,7 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'sales' && (
+          {visibleTab === 'sales' && (
             <InvoiceScreen
               empresa={empresaActiva}
               clientes={clientes}
@@ -272,7 +324,7 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'pos' && (
+          {visibleTab === 'pos' && (
             <PosScreen
               empresa={empresaActiva}
               productos={productos}
@@ -282,17 +334,17 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'inventory' && (
+          {visibleTab === 'inventory' && (
             <InventoryScreen
               productos={productos}
-              almacenes={ALMACENES_DEMO}
-              kardex={kardex}
+              almacenes={almacenesVisibles}
+              kardex={kardex.filter(movimiento => almacenesVisibles.some(almacen => almacen.id === movimiento.almacenId))}
               tasaBCV={tasaBCV}
               onCrearProducto={(nuevo) => setProductos([nuevo, ...productos])}
             />
           )}
 
-          {activeTab === 'purchases' && (
+          {visibleTab === 'purchases' && (
             <PurchasesScreen
               empresa={empresaActiva}
               proveedores={proveedores}
@@ -300,13 +352,13 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'clients' && (
+          {visibleTab === 'clients' && (
             <ClientsScreen
               empresa={empresaActiva}
             />
           )}
 
-          {activeTab === 'suppliers' && (
+          {visibleTab === 'suppliers' && (
             <SuppliersScreen
               empresa={empresaActiva}
               proveedores={proveedores}
@@ -315,7 +367,7 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'fiscal' && (
+          {visibleTab === 'fiscal' && (
             <FiscalManager
               empresa={empresaActiva}
               facturasVenta={facturas}
@@ -324,7 +376,7 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'finance' && (
+          {visibleTab === 'finance' && (
             <FinanceScreen
               empresa={empresaActiva}
               clientes={clientes}
@@ -333,7 +385,7 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'accounting' && (
+          {visibleTab === 'accounting' && (
             <AccountingScreen
               empresa={empresaActiva}
               asientos={asientos}
@@ -341,30 +393,37 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'reports' && (
+          {visibleTab === 'reports' && (
             <ReportsScreen
               empresa={empresaActiva}
               tasaBCV={tasaBCV}
             />
           )}
 
-          {activeTab === 'users' && (
+          {visibleTab === 'users' && (
             <UsersAndRolesScreen
               empresa={empresaActiva}
             />
           )}
 
-          {activeTab === 'settings' && (
+          {visibleTab === 'settings' && (
             <SettingsScreen
               empresa={empresaActiva}
               tasaBCV={tasaBCV}
               onUpdateEmpresa={setEmpresaActiva}
+              account={account}
+              onAccountChange={info => {
+                setAccount(info);
+                setCurrentUser(user => user && { ...user, nombre: info.profile.nombre_completo });
+              }}
+              onOpenChangePassword={() => setIsChangePasswordOpen(true)}
             />
           )}
 
-          {activeTab === 'help' && (
+          {visibleTab === 'help' && (
             <HelpCenter tasaBCV={tasaBCV.tasa} />
           )}
+          </>}
         </main>
       </div>
 
@@ -372,18 +431,19 @@ export const App: React.FC = () => {
       <NotificationsDrawer
         isOpen={isNotificationsOpen}
         onClose={() => setIsNotificationsOpen(false)}
+        preferences={account?.profile.preferencias?.notifModulos}
       />
 
       {/* Modal de Cambio de Contraseña */}
       <ChangePasswordModal
-        isOpen={isChangePasswordOpen}
+        isOpen={isChangePasswordOpen && !currentUser.demo}
         isMandatory={isMandatoryChangePassword}
         onClose={() => setIsChangePasswordOpen(false)}
         onSuccess={() => {
           if (currentUser) {
             const updated = { ...currentUser, mustChangePassword: false };
             setCurrentUser(updated);
-            localStorage.setItem('sd_session', JSON.stringify(updated));
+            setIsMandatoryChangePassword(false);
           }
         }}
       />

@@ -26,11 +26,13 @@ export interface NotificacionItem {
 interface NotificationsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  preferences?: Record<string, boolean>;
 }
 
 export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   isOpen,
-  onClose
+  onClose,
+  preferences
 }) => {
   const [notificaciones, setNotificaciones] = useState<NotificacionItem[]>([
     {
@@ -73,7 +75,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const noLeidas = notificaciones.filter(n => !n.leida).length;
+  const modules = { FISCAL: 'fiscal', INVENTARIO: 'inventario', PAGO: 'tesoreria', SISTEMA: 'sistema' };
+  const visible = notificaciones.filter(notification => preferences?.[modules[notification.tipo]] !== false);
+  const noLeidas = visible.filter(n => !n.leida).length;
 
   const marcarComoLeida = (id: string) => {
     setNotificaciones(notificaciones.map(n => n.id === id ? { ...n, leida: true } : n));
@@ -125,14 +129,14 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
         {/* Lista de Notificaciones */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {notificaciones.length === 0 ? (
+          {visible.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-500">
               <CheckCircle2 className="w-12 h-12 text-slate-600 mb-2" />
               <p className="text-sm font-bold text-slate-400">No hay notificaciones</p>
               <p className="text-xs">Todas las alertas operativas están atendidas.</p>
             </div>
           ) : (
-            notificaciones.map((notif) => {
+            visible.map((notif) => {
               const esAlta = notif.prioridad === 'ALTA';
               return (
                 <div

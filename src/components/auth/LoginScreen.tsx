@@ -1,3 +1,4 @@
+import { supabase } from '../../services/supabaseClient';
 import React, { useState } from 'react';
 import { 
   Lock, 
@@ -19,12 +20,12 @@ import {
 } from 'lucide-react';
 
 interface LoginScreenProps {
-  onLoginSuccess: (user: { username: string; nombre: string; rol: string; mustChangePassword?: boolean }) => void;
+  onLoginSuccess: (user: { username: string; nombre: string; rol: string; mustChangePassword?: boolean; demo?: boolean }) => void;
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
-  const [username, setUsername] = useState('administrador');
-  const [password, setPassword] = useState('123456');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
@@ -41,26 +42,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     { name: 'Administración', icon: Settings },
   ];
 
-  const handleLogin = (e: React.FormEvent) => {
+  const [loading, setLoading] = useState(false);
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-
-    const cleanUser = username.trim().toLowerCase();
-    const cleanPass = password.trim();
-
-    const savedPassword = localStorage.getItem('sd_user_password') || '123456';
-    const savedUser = localStorage.getItem('sd_user_name') || 'administrador';
-
-    if (cleanUser === savedUser && cleanPass === savedPassword) {
-      const isDefaultPass = cleanPass === '123456';
-      onLoginSuccess({
-        username: savedUser,
-        nombre: 'Juan Dávila',
-        rol: 'Administrador',
-        mustChangePassword: isDefaultPass
-      });
-    } else {
-      setError('Credenciales incorrectas. Verifique su usuario y contraseña.');
+    setLoading(true);
+    if (rememberMe) localStorage.removeItem('sd_ephemeral');
+    else localStorage.setItem('sd_ephemeral', '1');
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: username.trim(), password });
+      if (error) setError('Verifica el correo y la contraseña.');
+    } catch {
+      setError('No se pudo conectar con Supabase.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -161,9 +156,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                     <User className="w-4 h-4" />
                   </div>
                   <input
-                    type="text"
+                    type="email"
+                    autoComplete="username"
                     required
-                    placeholder="Usuario"
+                    placeholder="Correo electrónico"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     className="w-full pl-10 pr-4 py-3 bg-[#0d1c38]/90 border border-cyan-500/30 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-all shadow-inner"
@@ -218,13 +214,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
               {/* Botón Iniciar Sesión con Icono */}
               <button
-                type="submit"
+                type="submit" disabled={loading}
                 className="w-full py-3.5 bg-gradient-to-r from-blue-600 via-blue-500 to-cyan-400 hover:from-blue-500 hover:to-cyan-300 text-white font-extrabold text-sm rounded-xl shadow-[0_0_25px_rgba(2,95,245,0.6)] transition-all flex items-center justify-center space-x-2 active:scale-95"
               >
                 <ArrowRight className="w-4 h-4" />
                 <span>Iniciar Sesión</span>
               </button>
             </form>
+              <button type="button" className="mt-4 text-sm text-cyan-300" onClick={() => onLoginSuccess({ username: 'demo', nombre: 'Demostración', rol: 'Demo', demo: true })}>Explorar demostración</button>
 
             {/* Footer con Branding dentro de la Card */}
             <div className="pt-4 border-t border-cyan-500/20 text-center">

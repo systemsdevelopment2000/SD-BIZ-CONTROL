@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { administration, Profile } from '../../services/administration';
+import React, { useState, useEffect } from 'react';
 import { 
   Users, 
   ShieldCheck, 
@@ -25,6 +26,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { Empresa } from '../../types';
+import { ALMACENES_DEMO } from '../../services/mockData';
 
 interface UsersAndRolesScreenProps {
   empresa: Empresa;
@@ -63,54 +65,45 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
   const [activeTab, setActiveTab] = useState<'usuarios' | 'roles'>('roles');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // 1. Roles al estilo GT
-  const [roles, setRoles] = useState<CustomRole[]>([
-    {
-      id: 'rol-1',
-      key: 'admin',
-      nombre: 'Superadministrador',
-      color: '#00d2ff',
-      descripcion: 'Control absoluto del sistema, auditoría, parámetros SENIAT y seguridad.',
-      usuariosCount: 1,
-      esSistema: true
-    },
-    {
-      id: 'rol-2',
-      key: 'finanzas',
-      nombre: 'Administrador de Finanzas',
-      color: '#10b981',
-      descripcion: 'Manejo de tesorería, cuentas bancarias, pagos, cobranzas y balances.',
-      usuariosCount: 2,
-      esSistema: false
-    },
-    {
-      id: 'rol-3',
-      key: 'facturacion',
-      nombre: 'Cajero / Facturación',
-      color: '#38bdf8',
-      descripcion: 'Emisión de facturas fiscales SENIAT, punto de venta (POS) y notas de entrega.',
-      usuariosCount: 4,
-      esSistema: false
-    },
-    {
-      id: 'rol-4',
-      key: 'almacen',
-      nombre: 'Jefe de Inventario',
-      color: '#f59e0b',
-      descripcion: 'Control de Kardex perpetuo, recepciones, despachos y transferencias.',
-      usuariosCount: 2,
-      esSistema: false
-    },
-    {
-      id: 'rol-5',
-      key: 'contador',
-      nombre: 'Auditor Fiscal / Contador',
-      color: '#a855f7',
-      descripcion: 'Libros fiscales de compra/venta SENIAT, retenciones IVA/ISLR y asientos NIF.',
-      usuariosCount: 1,
-      esSistema: false
+  const [roles, setRoles] = useState<CustomRole[]>([]);
+  const [usuarios, setUsuarios] = useState<Profile[]>([]);
+  const [permisos, setPermisos] = useState<Record<string, Access>>({});
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [roleForm, setRoleForm] = useState(false);
+  type Access = Record<string, Record<string, boolean | string>>;
+  type RoleRow = { id: string; clave: string; nombre: string; color: string; descripcion: string };
+  type Directory = { users: Profile[]; roles: RoleRow[]; permissions: { rol_id: string; permisos: Access }[] };
+
+  const cargar = async () => {
+    const data = await administration<Directory>('directory');
+    setUsuarios(data.users);
+    setRoles(data.roles.map(role => ({
+      ...role, key: role.clave, esSistema: role.clave === 'admin',
+      usuariosCount: data.users.filter(user => user.rol_id === role.id && !user.archivado_en).length
+    })));
+    setPermisos(Object.fromEntries(data.permissions.map(row => [row.rol_id, row.permisos])));
+  };
+  useEffect(() => { void cargar().catch(err => setError(err.message)); }, []);
+
+  const ejecutar = async (action: string, data: object, refresh = true) => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await administration<{ password?: string }>(action, data);
+      if (refresh) await cargar();
+      setNotice(result.password ? 'Contraseña temporal: ' + result.password : 'Cambios guardados.');
+      return true;
+    } catch (err) {
+      setError((err as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
     }
-  ]);
+  };
 
   const [rolSeleccionadoKey, setRolSeleccionadoKey] = useState<string>('admin');
   const [temaFicha, setTemaFicha] = useState<'modulos' | 'telefono' | 'depositos'>('modulos');
@@ -118,8 +111,7 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
   const [gruposAbiertos, setGruposAbiertos] = useState<Set<string>>(new Set(['comercial', 'suministro', 'fiscal']));
 
   // Permisos agrupados por Procesos (Estándar GT)
-  const [permisosPorRol, setPermisosPorRol] = useState<Record<string, GrupoProceso[]>>({
-    admin: [
+  const [catalogo] = useState<GrupoProceso[]>([
       {
         key: 'comercial',
         titulo: 'Operaciones Comerciales & Facturación',
@@ -151,28 +143,36 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
           { key: 'libros', nombre: 'Libros de Venta y Compra SENIAT', descripcion: 'TXT oficial y resumen de débitos/créditos', ver: true, crear: true, editar: true, anular: true, exportar: true },
           { key: 'retenciones', nombre: 'Comprobantes Retención IVA/ISLR', descripcion: 'Generación de vouchers 75%/100% en PDF', ver: true, crear: true, editar: true, anular: true, exportar: true },
           { key: 'finanzas', nombre: 'Tesorería y Flujo de Caja', descripcion: 'Bancos, cajas en divisas y conciliaciones', ver: true, crear: true, editar: true, anular: true, exportar: true },
+          { key: 'reportes', nombre: 'Reportes', descripcion: 'Indicadores y reportes del ERP', ver: true, crear: false, editar: false, anular: false, exportar: true },
           { key: 'contabilidad', nombre: 'Contabilidad VEN-NIF', descripcion: 'Partida doble, asientos y plan de cuentas', ver: true, crear: true, editar: true, anular: true, exportar: true }
         ]
-      }
-    ]
-  });
-
-  // Lista de Usuarios
-  const [usuarios, setUsuarios] = useState([
-    { id: 'usr-1', username: 'administrador', nombre: 'Juan Dávila', rolKey: 'admin', rolNombre: 'Superadministrador', email: 'admin@sdbizcontrol.com', activo: true, ultimoIngreso: 'En línea ahora' },
-    { id: 'usr-2', username: 'carlos.mendoza', nombre: 'Carlos Alberto Mendoza', rolKey: 'finanzas', rolNombre: 'Administrador de Finanzas', email: 'c.mendoza@sdbizcontrol.com', activo: true, ultimoIngreso: 'Hoy 15:10' },
-    { id: 'usr-3', username: 'maria.rojas', nombre: 'María Fernanda Rojas', rolKey: 'facturacion', rolNombre: 'Cajero / Facturación', email: 'm.rojas@sdbizcontrol.com', activo: true, ultimoIngreso: 'Hoy 12:45' },
-    { id: 'usr-4', username: 'pedro.castillo', nombre: 'Pedro José Castillo', rolKey: 'almacen', rolNombre: 'Jefe de Inventario', email: 'p.castillo@sdbizcontrol.com', activo: true, ultimoIngreso: 'Ayer 18:20' },
-    { id: 'usr-5', username: 'ana.romero', nombre: 'Ana Cecilia Romero', rolKey: 'contador', rolNombre: 'Auditor Fiscal / Contador', email: 'a.romero@sdbizcontrol.com', activo: false, ultimoIngreso: '24/11/2026' }
-  ]);
+      }  ]);
 
   const [modalNuevoUsuario, setModalNuevoUsuario] = useState(false);
   const [nuevoUsername, setNuevoUsername] = useState('');
   const [nuevoNombre, setNuevoNombre] = useState('');
-  const [nuevoRol, setNuevoRol] = useState('facturacion');
+  const [nuevoRol, setNuevoRol] = useState('');
+  const [nuevoDepartamento, setNuevoDepartamento] = useState('');
+  const [editUser, setEditUser] = useState<Profile | null>(null);
+  const [editingRole, setEditingRole] = useState<CustomRole | null>(null);
+  const abrirUsuario = (user: Profile | null) => {
+    setEditUser(user);
+    setNuevoUsername(user?.email ?? '');
+    setNuevoNombre(user?.nombre_completo ?? '');
+    setNuevoDepartamento(user?.departamento ?? '');
+    setNuevoRol(user?.rol_id ?? roles.find(role => !role.esSistema)?.id ?? '');
+    setModalNuevoUsuario(true);
+  };
 
   const rolActual = roles.find(r => r.key === rolSeleccionadoKey) || roles[0];
-  const gruposActuales = permisosPorRol[rolSeleccionadoKey] || permisosPorRol['admin'];
+  const acceso = permisos[rolActual?.id] ?? {};
+  const gruposActuales = catalogo.map(group => ({
+    ...group,
+    modulos: group.modulos.map(mod => ({
+      ...mod,
+      ...Object.fromEntries(['ver', 'crear', 'editar', 'anular', 'exportar'].map(key => [key, rolActual?.esSistema || acceso[mod.key]?.[key] === true]))
+    }))
+  }));
 
   const alternarGrupo = (key: string) => {
     setGruposAbiertos(prev => {
@@ -183,51 +183,46 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
     });
   };
 
-  const togglePermiso = (grupoKey: string, modKey: string, field: 'ver' | 'crear' | 'editar' | 'anular' | 'exportar') => {
-    setPermisosPorRol(prev => {
-      const actualGrupos = prev[rolSeleccionadoKey] || prev['admin'];
-      const actualizados = actualGrupos.map(g => {
-        if (g.key !== grupoKey) return g;
-        return {
-          ...g,
-          modulos: g.modulos.map(m => {
-            if (m.key !== modKey) return m;
-            return { ...m, [field]: !m[field] };
-          })
-        };
-      });
-      return { ...prev, [rolSeleccionadoKey]: actualizados };
-    });
-
-    setAutoEstado('guardado');
-    setTimeout(() => setAutoEstado('idle'), 2500);
+  const guardarAcceso = async (key: string, field: string, value: boolean | string) => {
+    if (busy || !rolActual || rolActual.esSistema) return;
+    const next = { ...acceso, [key]: { ...acceso[key], [field]: value } };
+    if (await ejecutar('savePermissions', { id: rolActual.id, permisos: next }, false)) {
+      setPermisos(previous => ({ ...previous, [rolActual.id]: next }));
+      setAutoEstado('guardado');
+    }
   };
 
-  const handleCrearUsuario = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!nuevoUsername || !nuevoNombre) return;
-
-    const rolObj = roles.find(r => r.key === nuevoRol);
-    const nuevo = {
-      id: `usr-${Date.now()}`,
-      username: nuevoUsername.trim().toLowerCase(),
-      nombre: nuevoNombre.trim(),
-      rolKey: nuevoRol,
-      rolNombre: rolObj ? rolObj.nombre : 'Usuario',
-      email: `${nuevoUsername.trim()}@empresa.com`,
-      activo: true,
-      ultimoIngreso: 'Nunca'
-    };
-
-    setUsuarios([...usuarios, nuevo]);
-    setModalNuevoUsuario(false);
-    setNuevoUsername('');
-    setNuevoNombre('');
-    alert(`Usuario @${nuevo.username} creado. Contraseña provisional: 123456`);
+  const handleCrearUsuario = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const saved = await ejecutar(editUser ? 'editUser' : 'createUser', {
+      id: editUser?.id, email: nuevoUsername, nombre: nuevoNombre,
+      departamento: nuevoDepartamento, rol: nuevoRol
+    });
+    if (saved) setModalNuevoUsuario(false);
   };
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto font-sans text-slate-100">
+      {error && <p role="alert" className="rounded-xl bg-rose-950 p-3 text-rose-200">{error}</p>}
+      {notice && <div role="status" className="flex justify-between gap-4 rounded-xl bg-emerald-950 p-3 text-emerald-200"><span>{notice}</span><button onClick={() => setNotice('')}><X size={16} aria-label="Cerrar aviso" /></button></div>}
+      {activeTab === 'roles' && <div className="flex flex-wrap gap-4 text-sm text-cyan-300">
+        <button disabled={busy} onClick={() => { setEditingRole(null); setRoleForm(true); }}>Nuevo rol</button>
+        {rolActual && !rolActual.esSistema && <>
+          <button disabled={busy} onClick={() => { setEditingRole(rolActual); setRoleForm(true); }}>Editar rol</button>
+          <button disabled={busy} onClick={() => { if (window.confirm('¿Eliminar este rol?')) void ejecutar('deleteRole', { id: rolActual.id }); }}>Eliminar rol</button>
+        </>}
+      </div>}
+      {roleForm && <form className="flex flex-wrap items-center gap-3 rounded-xl border border-cyan-700 bg-[#07142e] p-4 text-sm" onSubmit={async event => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(event.currentTarget));
+        if (await ejecutar('saveRole', { ...data, id: editingRole?.id })) setRoleForm(false);
+      }}>
+        <label>Nombre <input className="bg-[#040d1e] p-2" name="nombre" required maxLength={50} defaultValue={editingRole?.nombre} /></label>
+        <label>Descripción <input className="bg-[#040d1e] p-2" name="descripcion" defaultValue={editingRole?.descripcion} /></label>
+        <label>Color <input name="color" type="color" defaultValue={editingRole?.color || '#38bdf8'} /></label>
+        <button disabled={busy} type="submit">Guardar</button>
+        <button type="button" onClick={() => setRoleForm(false)}>Cancelar</button>
+      </form>}
       {/* Breadcrumb */}
       <div className="flex items-center space-x-2 text-xs font-semibold text-slate-400">
         <span className="hover:text-cyan-400 cursor-pointer">Inicio</span>
@@ -278,7 +273,7 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
       </div>
 
       {/* VISTA 1: ROLES Y PERMISOS (ESTILO GT: GALERÍA + FICHA) */}
-      {activeTab === 'roles' && (
+      {activeTab === 'roles' && rolActual && (
         <div className="space-y-6">
           {/* Galería de Roles (Selector Horizontal) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
@@ -425,7 +420,7 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
                       {/* Tabla de Permisos del Grupo */}
                       {estaAbierto && (
                         <div className="overflow-x-auto">
-                          <table className="w-full text-left text-xs">
+                          <table className="min-w-[760px] w-full text-left text-xs">
                             <thead className="bg-[#040c1d] text-slate-400 font-extrabold uppercase border-b border-cyan-500/20 tracking-wider">
                               <tr>
                                 <th className="py-2.5 px-4 w-2/5">Módulo Funcional</th>
@@ -448,7 +443,8 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
                                     return (
                                       <td key={col} className="py-3 px-2 text-center">
                                         <button
-                                          onClick={() => togglePermiso(grupo.key, mod.key, col)}
+                                          disabled={busy || rolActual.esSistema}
+                                          onClick={() => void guardarAcceso(mod.key, col, !activo)}
                                           className={`w-7 h-7 rounded-lg transition-all inline-flex items-center justify-center ${
                                             activo 
                                               ? 'bg-cyan-500 text-white shadow-[0_0_10px_rgba(0,210,255,0.4)]' 
@@ -498,7 +494,9 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
                       </div>
                       <input 
                         type="checkbox" 
-                        defaultChecked={rolSeleccionadoKey === 'admin' || rolSeleccionadoKey === 'facturacion'}
+                        checked={rolActual.esSistema || acceso.telefono?.[v.id] === true}
+                        disabled={busy || rolActual.esSistema}
+                        onChange={event => void guardarAcceso('telefono', v.id, event.target.checked)}
                         className="w-4 h-4 rounded text-cyan-500 bg-[#040d1e] border-cyan-500/30" 
                       />
                     </div>
@@ -515,18 +513,16 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
                   <span>Acceso Específico por Almacén / Depósito</span>
                 </div>
                 <div className="space-y-2 pt-1">
-                  {[
-                    { codigo: 'ALM-01', nombre: 'Almacén Principal Puerto Ordaz', tipo: 'Total' },
-                    { codigo: 'ALM-02', nombre: 'Depósito Sucursal San Félix', tipo: 'Lectura y Venta' },
-                    { codigo: 'ALM-03', nombre: 'Almacén de Tránsito y Despacho', tipo: 'Solo Despacho' },
-                  ].map((alm) => (
+                  {ALMACENES_DEMO.map((alm) => (
                     <div key={alm.codigo} className="p-3 bg-[#081836] border border-cyan-500/20 rounded-xl flex items-center justify-between">
                       <div>
                         <span className="font-mono text-cyan-400 font-bold mr-2">[{alm.codigo}]</span>
                         <span className="font-bold text-white">{alm.nombre}</span>
                       </div>
                       <select 
-                        defaultValue={rolSeleccionadoKey === 'admin' ? 'TOTAL' : 'LECTURA'}
+                        value={rolActual.esSistema ? 'TOTAL' : String(acceso.almacenes?.[alm.codigo] || 'DENEGADO')}
+                        disabled={busy || rolActual.esSistema}
+                        onChange={event => void guardarAcceso('almacenes', alm.codigo, event.target.value)}
                         className="bg-[#040d1e] border border-cyan-500/30 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none"
                       >
                         <option value="TOTAL">Acceso Total (Kardex + Movimientos)</option>
@@ -558,7 +554,7 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
             </div>
 
             <button
-              onClick={() => setModalNuevoUsuario(true)}
+              onClick={() => abrirUsuario(null)}
               className="flex items-center space-x-2 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-[0_0_15px_rgba(2,95,245,0.4)] transition-all"
             >
               <Plus className="w-4 h-4" />
@@ -566,29 +562,32 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
             </button>
           </div>
 
-          <div className="bg-[#07142e] border border-cyan-500/20 rounded-2xl overflow-hidden shadow-2xl">
-            <table className="w-full text-left text-xs">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} /> Mostrar archivados</label>
+          <div className="bg-[#07142e] border border-cyan-500/20 rounded-2xl overflow-x-auto shadow-2xl">
+            <table className="min-w-[760px] w-full text-left text-xs">
               <thead className="bg-[#050f24] text-slate-300 font-extrabold uppercase border-b border-cyan-500/20 tracking-wider">
                 <tr>
                   <th className="py-3 px-4">Usuario</th>
                   <th className="py-3 px-4">Nombre Completo</th>
                   <th className="py-3 px-4">Rol Asignado</th>
-                  <th className="py-3 px-4">Último Ingreso</th>
+                  <th className="py-3 px-4">Departamento</th>
                   <th className="py-3 px-4">Estado</th>
                   <th className="py-3 px-4 text-center">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-cyan-500/10 text-slate-300">
-                {usuarios.map((usr) => (
+                {usuarios.filter(user => Boolean(user.archivado_en) === showArchived &&
+                  [user.email, user.nombre_completo, user.departamento].some(value => value?.toLowerCase().includes(searchTerm.trim().toLowerCase()))
+                ).map((usr) => (
                   <tr key={usr.id} className="hover:bg-[#0c1f47]/50 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-cyan-400">@{usr.username}</td>
-                    <td className="py-3 px-4 font-bold text-white">{usr.nombre}</td>
+                    <td className="py-3 px-4 font-mono font-bold text-cyan-400">{usr.email}</td>
+                    <td className="py-3 px-4 font-bold text-white">{usr.nombre_completo}</td>
                     <td className="py-3 px-4">
                       <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-blue-500/20 text-cyan-300 border border-blue-500/30">
-                        {usr.rolNombre}
+                        {usr.roles?.nombre ?? 'Sin rol'}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono text-slate-400 text-[11px]">{usr.ultimoIngreso}</td>
+                    <td className="py-3 px-4 font-mono text-slate-400 text-[11px]">{usr.departamento || '—'}</td>
                     <td className="py-3 px-4">
                       {usr.activo ? (
                         <span className="inline-flex items-center space-x-1 text-emerald-400 text-xs font-bold">
@@ -603,13 +602,18 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
                       )}
                     </td>
                     <td className="py-3 px-4 text-center">
-                      <button
-                        onClick={() => alert(`Contraseña de @${usr.username} restablecida a 123456.`)}
-                        className="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 font-bold text-[11px] border border-amber-500/25 transition-all"
-                        title="Restablecer Contraseña (123456)"
-                      >
-                        Reset Clave
-                      </button>
+                      {usr.roles?.clave !== 'admin' && <div className="flex flex-wrap justify-center gap-2 text-cyan-300">
+                        {!usr.archivado_en && <>
+                          <button disabled={busy} onClick={() => abrirUsuario(usr)}>Editar</button>
+                          <button disabled={busy} onClick={() => void ejecutar('resetPassword', { id: usr.id })}>Resetear clave</button>
+                          <button disabled={busy} onClick={() => void ejecutar('userStatus', { id: usr.id, state: usr.activo ? 'disable' : 'enable' })}>{usr.activo ? 'Deshabilitar' : 'Habilitar'}</button>
+                        </>}
+                        <button disabled={busy} onClick={() => {
+                          if (usr.archivado_en || window.confirm('¿Archivar esta cuenta?')) {
+                            void ejecutar('userStatus', { id: usr.id, state: usr.archivado_en ? 'restore' : 'archive' });
+                          }
+                        }}>{usr.archivado_en ? 'Restaurar' : 'Archivar'}</button>
+                      </div>}
                     </td>
                   </tr>
                 ))}
@@ -630,15 +634,17 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
               <X className="w-5 h-5" />
             </button>
 
-            <h3 className="text-base font-black text-white mb-4">Crear Nuevo Usuario</h3>
+            <h3 className="text-base font-black text-white mb-4">{editUser ? "Editar usuario" : "Nuevo usuario"}</h3>
 
+            {error && <p role="alert" className="mb-3 rounded-lg bg-rose-950 p-2 text-sm text-rose-200">{error}</p>}
             <form onSubmit={handleCrearUsuario} className="space-y-3.5 text-xs">
+              <label className="block">Departamento <input className="block w-full rounded-lg bg-[#040d1e] p-2" value={nuevoDepartamento} onChange={event => setNuevoDepartamento(event.target.value)} /></label>
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Nombre de Usuario (Login)</label>
+                <label className="block text-slate-300 font-semibold mb-1">Correo electrónico</label>
                 <input
-                  type="text"
+                  type="email"
                   required
-                  placeholder="ej. pedro.perez"
+                  placeholder="pedro@empresa.com"
                   value={nuevoUsername}
                   onChange={(e) => setNuevoUsername(e.target.value)}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white font-mono lowercase focus:border-cyan-400 outline-none"
@@ -664,15 +670,15 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
                   onChange={(e) => setNuevoRol(e.target.value)}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white focus:border-cyan-400 outline-none font-bold text-cyan-300"
                 >
-                  {roles.map(r => (
-                    <option key={r.key} value={r.key}>{r.nombre}</option>
+                  {roles.filter(r => !r.esSistema).map(r => (
+                    <option key={r.key} value={r.id}>{r.nombre}</option>
                   ))}
                 </select>
               </div>
 
-              <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-slate-300 text-[11px]">
-                ℹ️ La contraseña provisional será <span className="font-mono font-bold text-white">123456</span>. El sistema forzará el cambio al iniciar sesión.
-              </div>
+              {!editUser && <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-slate-300 text-[11px]">
+                ℹ️ La contraseña provisional será <span className="font-mono font-bold text-white">generada automáticamente</span>. El sistema solicitará el cambio al iniciar sesión.
+              </div>}
 
               <div className="flex items-center justify-end space-x-3 pt-3 border-t border-cyan-500/20">
                 <button
@@ -683,10 +689,10 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
                   Cancelar
                 </button>
                 <button
-                  type="submit"
+                  type="submit" disabled={busy}
                   className="px-5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-bold"
                 >
-                  Crear Usuario
+                  {editUser ? "Guardar cambios" : "Crear usuario"}
                 </button>
               </div>
             </form>

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { administration, SessionData } from '../../services/administration';
+import React, { useEffect, useState } from 'react';
 import { 
   Settings, 
   Building2, 
@@ -23,6 +24,8 @@ import { Empresa, TasaBCV } from '../../types';
 
 interface SettingsScreenProps {
   empresa: Empresa;
+  account: SessionData | null;
+  onAccountChange: (account: SessionData) => void;
   tasaBCV: TasaBCV;
   onUpdateEmpresa?: (empresa: Empresa) => void;
   onOpenChangePassword?: () => void;
@@ -30,30 +33,36 @@ interface SettingsScreenProps {
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   empresa,
+  account,
+  onAccountChange,
   tasaBCV,
   onUpdateEmpresa,
   onOpenChangePassword
 }) => {
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const profile = account?.profile;
+  const [firstName, ...lastNames] = (profile?.nombre_completo || '').split(' ');
   // Carnet de Identidad y Perfil (Estilo GT)
-  const [nombre, setNombre] = useState('Juan');
-  const [apellido, setApellido] = useState('Dávila');
-  const [telefonoPersonal, setTelefonoPersonal] = useState('(0414) 889-1122');
-  const [departamento, setDepartamento] = useState('Dirección General');
+  const [nombre, setNombre] = useState(firstName);
+  const [apellido, setApellido] = useState(lastNames.join(' '));
+  const [telefonoPersonal, setTelefonoPersonal] = useState(profile?.telefono || '');
+  const [departamento, setDepartamento] = useState(profile?.departamento || '');
 
   // Datos Fiscales de la Empresa
   const [razonSocial, setRazonSocial] = useState(empresa.razonSocial);
   const [rif, setRif] = useState(empresa.rif);
-  const [domicilio, setDomicilio] = useState(empresa.domicilioFiscal || 'Av. Las Américas, Torre Empresarial, Piso 4, Puerto Ordaz, Edo. Bolívar');
-  const [telefonoEmpresa, setTelefonoEmpresa] = useState(empresa.telefono || '(0286) 923-4500');
-  const [emailEmpresa, setEmailEmpresa] = useState(empresa.email || 'administracion@sdbizcontrol.com');
+  const [domicilio, setDomicilio] = useState(empresa.domicilioFiscal || '');
+  const [telefonoEmpresa, setTelefonoEmpresa] = useState(empresa.telefono || '');
+  const [emailEmpresa, setEmailEmpresa] = useState(empresa.email || '');
 
   // Parámetros Tributarios (SENIAT)
   const [esSujetoPasivoEspecial, setEsSujetoPasivoEspecial] = useState(empresa.esSujetoPasivoEspecial);
-  const [alicuotaIGTF, setAlicuotaIGTF] = useState(3.0);
-  const [porcentajeRetencionIVA, setPorcentajeRetencionIVA] = useState(75);
+  const [alicuotaIGTF, setAlicuotaIGTF] = useState(account?.company?.alicuotaIGTF ?? 3);
+  const [porcentajeRetencionIVA, setPorcentajeRetencionIVA] = useState(account?.company?.porcentajeRetencionIVA ?? 75);
 
   // Formato de Impresión
-  const [modoImpresora, setModoImpresora] = useState<'termica80' | 'carta' | 'fiscal'>('termica80');
+  const [modoImpresora, setModoImpresora] = useState<'termica80' | 'carta' | 'fiscal'>(profile?.preferencias?.modoImpresora ?? 'termica80');
 
   // Notificaciones por Módulo (Estilo GT)
   const [notifModulos, setNotifModulos] = useState<Record<string, boolean>>({
@@ -61,7 +70,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     compras: true,
     inventario: true,
     fiscal: true,
-    tesoreria: true
+    tesoreria: true,
+    ...profile?.preferencias?.notifModulos
   });
 
   const [guardadoExitoso, setGuardadoExitoso] = useState(false);
@@ -70,21 +80,30 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setNotifModulos(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleGuardar = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (onUpdateEmpresa) {
-      onUpdateEmpresa({
-        ...empresa,
-        razonSocial,
-        rif,
-        domicilioFiscal: domicilio,
-        telefono: telefonoEmpresa,
-        email: emailEmpresa,
-        esSujetoPasivoEspecial
+  const handleGuardar = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!account || pending) return;
+    setPending(true);
+    setError('');
+    setGuardadoExitoso(false);
+    const company = {
+      razonSocial, rif, domicilioFiscal: domicilio, telefono: telefonoEmpresa,
+      email: emailEmpresa, esSujetoPasivoEspecial, alicuotaIGTF, porcentajeRetencionIVA
+    };
+    try {
+      await administration('saveSettings', {
+        nombre: [nombre.trim(), apellido.trim()].filter(Boolean).join(' '),
+        telefono: telefonoPersonal, preferencias: { modoImpresora, notifModulos },
+        company: account.admin ? company : undefined
       });
+      if (account.admin) onUpdateEmpresa?.({ ...empresa, ...company });
+      onAccountChange(await administration<SessionData>('settings'));
+      setGuardadoExitoso(true);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPending(false);
     }
-    setGuardadoExitoso(true);
-    setTimeout(() => setGuardadoExitoso(false), 3000);
   };
 
   return (
@@ -100,13 +119,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <div className="bg-[#07142e] border border-cyan-500/30 rounded-2xl p-5 shadow-2xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4" style={{ borderLeft: '4px solid #00d2ff' }}>
         <div className="flex items-center space-x-4">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-400 flex items-center justify-center text-white text-xl font-black shadow-[0_0_20px_rgba(0,210,255,0.4)] shrink-0">
-            JD
+            {(nombre[0] || '') + (apellido[0] || '') || 'SD'}
           </div>
           <div>
             <div className="flex items-center space-x-2.5">
               <h2 className="text-lg font-black text-white">{nombre} {apellido}</h2>
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono">
-                Superadministrador
+                {profile?.roles?.nombre || 'Demostración'}
               </span>
               <span className="inline-flex items-center space-x-1 text-emerald-400 text-xs font-bold">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
@@ -114,26 +133,26 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </span>
             </div>
             <span className="font-mono text-xs text-slate-400 block mt-0.5">
-              @administrador · administracion@sdbizcontrol.com
+              {profile?.email}
             </span>
             <div className="flex items-center gap-2 mt-2 text-[11px] text-slate-300">
               <span className="bg-[#040d1e] px-2.5 py-0.5 rounded-md border border-cyan-500/20">
                 🏢 {empresa.nombreComercial || empresa.razonSocial}
               </span>
-              <span className="bg-[#040d1e] px-2.5 py-0.5 rounded-md border border-cyan-500/20">
-                📍 Sede Principal Puerto Ordaz
-              </span>
+
             </div>
           </div>
         </div>
 
         <div className="text-left md:text-right border-t md:border-t-0 pt-3 md:pt-0 border-cyan-500/20 text-xs text-slate-400">
           <span className="text-[10px] uppercase font-bold text-slate-500 block">Último Ingreso</span>
-          <strong className="text-white font-mono block text-xs">Hoy a las 15:10</strong>
-          <span className="text-[10px] text-cyan-400/80">Windows · Chrome Dev · IP Verificada</span>
+          <strong className="text-white font-mono block text-xs">{account?.lastSignIn ? new Date(account.lastSignIn).toLocaleString('es-VE') : '—'}</strong>
+          {account && <button type="button" className="mt-2 text-cyan-300" onClick={onOpenChangePassword}>Cambiar contraseña</button>}
         </div>
       </div>
 
+      {error && <p role="alert" className="rounded-xl bg-rose-950 p-3 text-rose-200">{error}</p>}
+      {!account && <p className="text-sm text-slate-300">Inicia sesión con una cuenta de SD-BIZ para guardar ajustes.</p>}
       {guardadoExitoso && (
         <div className="flex items-center space-x-2 bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 px-4 py-3 rounded-2xl text-xs font-bold animate-fadeIn shadow-lg">
           <CheckCircle2 className="w-5 h-5 text-emerald-400" />
@@ -161,6 +180,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <input
                   type="text"
                   required
+                  disabled={!account?.admin}
                   value={razonSocial}
                   onChange={(e) => setRazonSocial(e.target.value)}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white font-bold focus:border-cyan-400 outline-none"
@@ -172,6 +192,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <input
                   type="text"
                   required
+                  disabled={!account?.admin}
                   value={rif}
                   onChange={(e) => setRif(e.target.value.toUpperCase())}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white font-mono uppercase font-bold focus:border-cyan-400 outline-none"
@@ -182,6 +203,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <label className="block text-slate-300 font-semibold mb-1">Teléfono Fiscal</label>
                 <input
                   type="text"
+                  disabled={!account?.admin}
                   value={telefonoEmpresa}
                   onChange={(e) => setTelefonoEmpresa(e.target.value)}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white font-mono focus:border-cyan-400 outline-none"
@@ -192,6 +214,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <label className="block text-slate-300 font-semibold mb-1">Correo para Facturación y SENIAT</label>
                 <input
                   type="email"
+                  disabled={!account?.admin}
                   value={emailEmpresa}
                   onChange={(e) => setEmailEmpresa(e.target.value)}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white focus:border-cyan-400 outline-none"
@@ -202,6 +225,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <label className="block text-slate-300 font-semibold mb-1">Domicilio Fiscal Registrado</label>
                 <input
                   type="text"
+                  disabled={!account?.admin}
                   value={domicilio}
                   onChange={(e) => setDomicilio(e.target.value)}
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white focus:border-cyan-400 outline-none"
@@ -253,7 +277,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <input
                   type="text"
                   value={departamento}
-                  onChange={(e) => setDepartamento(e.target.value)}
+                  readOnly
                   className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white focus:border-cyan-400 outline-none"
                 />
               </div>
@@ -279,6 +303,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <input
                   type="checkbox"
                   checked={esSujetoPasivoEspecial}
+                  disabled={!account?.admin}
                   onChange={(e) => setEsSujetoPasivoEspecial(e.target.checked)}
                   className="w-4 h-4 rounded text-cyan-500 bg-[#040d1e] border-cyan-500/30"
                 />
@@ -290,7 +315,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   <input
                     type="number"
                     step="0.1"
-                    value={alicuotaIGTF}
+                    disabled={!account?.admin}
+                  value={alicuotaIGTF}
                     onChange={(e) => setAlicuotaIGTF(Number(e.target.value))}
                     className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white font-mono font-bold focus:border-cyan-400 outline-none"
                   />
@@ -299,7 +325,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <div>
                   <label className="block text-slate-300 font-semibold mb-1">Retención IVA (%)</label>
                   <select
-                    value={porcentajeRetencionIVA}
+                    disabled={!account?.admin}
+                  value={porcentajeRetencionIVA}
                     onChange={(e) => setPorcentajeRetencionIVA(Number(e.target.value))}
                     className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white font-bold text-cyan-300 focus:border-cyan-400 outline-none"
                   >
@@ -380,7 +407,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           {/* Botón de Guardado */}
           <button
-            type="submit"
+            type="submit" disabled={pending || !account}
             className="w-full flex items-center justify-center space-x-2 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-black text-xs py-3.5 rounded-xl shadow-[0_0_20px_rgba(2,95,245,0.4)] transition-all transform active:scale-95"
           >
             <Save className="w-4 h-4" />
@@ -388,6 +415,53 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </button>
         </div>
       </form>
+      {account?.admin && <BackupPanel />}
     </div>
   );
 };
+
+interface BackupEntry {
+  id: number;
+  generado_en: string;
+}
+
+function BackupPanel() {
+  const [history, setHistory] = useState<BackupEntry[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const loadHistory = () => administration<BackupEntry[]>('backupHistory').then(setHistory);
+  useEffect(() => { void loadHistory().catch(err => setError(err.message)); }, []);
+
+  const download = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await administration<{ generatedAt: string; sql: string }>('backup');
+      const url = URL.createObjectURL(new Blob([result.sql], { type: 'application/sql' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'sd-biz-respaldo-' + result.generatedAt.replace(/[^0-9T]/g, '-') + '.sql';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await loadHistory();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <section className="space-y-4 rounded-2xl border border-cyan-500/20 bg-[#07142e] p-5">
+    <h2 className="flex items-center gap-2 font-bold"><Database size={18} /> Respaldo de base de datos</h2>
+    <p className="text-sm text-slate-300">Descarga en SQL los datos del esquema público de SD-BIZ.</p>
+    <button className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold disabled:opacity-50" disabled={busy} onClick={() => void download()}>
+      {busy ? 'Generando respaldo…' : 'Descargar respaldo'}
+    </button>
+    {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+    <table className="w-full text-left text-sm">
+      <thead><tr className="border-b border-cyan-500/30"><th scope="col">Respaldo</th><th scope="col">Fecha de generación</th></tr></thead>
+      <tbody>{history.map(entry => <tr key={entry.id} className="border-b border-cyan-500/10"><td className="py-2">{entry.id}</td><td>{new Date(entry.generado_en).toLocaleString('es-VE')}</td></tr>)}</tbody>
+    </table>
+    {!history.length && <p className="text-sm text-slate-400">Todavía no hay respaldos registrados.</p>}
+  </section>;
+}

@@ -1,10 +1,12 @@
+import { administration } from '../../services/administration';
+import { supabase } from '../../services/supabaseClient';
 import React, { useState } from 'react';
 import { Lock, Eye, EyeOff, Check, X, ShieldAlert, CheckCircle2 } from 'lucide-react';
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
   onClose: () => void;
-  isMandatory?: boolean; // Si es obligatorio por tener la clave por defecto 123456
+  isMandatory?: boolean; // Si es obligatorio cuando se asigna acceso temporal
   onSuccess: () => void;
 }
 
@@ -24,27 +26,16 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
 
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    const savedPassword = localStorage.getItem('sd_user_password') || '123456';
-
-    if (currentPassword !== savedPassword) {
-      setError('La contraseña actual ingresada es incorrecta.');
-      return;
-    }
-
-    if (newPassword.length < 6) {
-      setError('La nueva contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
-
-    if (newPassword === '123456') {
-      setError('La nueva contraseña no puede ser la clave predeterminada "123456".');
+    if (newPassword.length < 10) {
+      setError('La nueva contraseña debe tener al menos 10 caracteres.');
       return;
     }
 
@@ -53,8 +44,27 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       return;
     }
 
-    // Guardar nueva clave
-    localStorage.setItem('sd_user_password', newPassword);
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const email = data.session?.user.email;
+      if (!email) throw new Error('Vuelve a iniciar sesión.');
+      await administration('changePassword', { current: currentPassword, next: newPassword });
+      const { error: authError } = await supabase.auth.signInWithPassword({ email, password: newPassword });
+      if (authError) {
+        await supabase.auth.signOut({ scope: 'local' });
+        return;
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      setError((err as Error).message);
+      return;
+    } finally {
+      setBusy(false);
+    }
     setSuccess(true);
 
     setTimeout(() => {
@@ -78,7 +88,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
                 {isMandatory ? 'Cambio Obligatorio de Clave' : 'Cambiar Contraseña'}
               </h3>
               <p className="text-[11px] text-sd-silver">
-                {isMandatory ? 'Debe actualizar la clave inicial "123456" por seguridad.' : 'Actualice sus credenciales de acceso.'}
+                {isMandatory ? 'Actualiza la contraseña temporal para continuar.' : 'Actualice sus credenciales de acceso.'}
               </p>
             </div>
           </div>
@@ -187,8 +197,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
 
           <div className="pt-2">
             <button
-              type="submit"
-              disabled={success}
+              type="submit" disabled={busy || success}
               className="w-full py-2.5 bg-gradient-to-r from-sd-electric to-sd-sky hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-lg transition-all flex items-center justify-center space-x-1.5"
             >
               <Check className="w-4 h-4" />

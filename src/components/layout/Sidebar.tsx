@@ -35,6 +35,7 @@ export type TabType =
   | 'help';
 
 interface SidebarProps {
+  canView?: (tab: TabType) => boolean;
   activeTab: TabType;
   setActiveTab: (tab: TabType) => void;
   isCollapsed: boolean;
@@ -45,6 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   setActiveTab,
   isCollapsed,
+  canView = () => true,
   setIsCollapsed
 }) => {
   const menuItems = [
@@ -115,7 +117,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Lista de Navegación Vertical */}
       <nav className="flex-1 py-3 px-2 space-y-1 overflow-y-auto">
-        {menuItems.map((item) => {
+        {menuItems.filter(item => canView(item.id)).map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (

@@ -10,6 +10,11 @@ export const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_p
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
     persistSession: true,
+    storage: {
+      getItem: key => (localStorage.getItem('sd_ephemeral') ? sessionStorage : localStorage).getItem(key),
+      setItem: (key, value) => (localStorage.getItem('sd_ephemeral') ? sessionStorage : localStorage).setItem(key, value),
+      removeItem: key => { localStorage.removeItem(key); sessionStorage.removeItem(key); }
+    },
     autoRefreshToken: true,
   }
 });
