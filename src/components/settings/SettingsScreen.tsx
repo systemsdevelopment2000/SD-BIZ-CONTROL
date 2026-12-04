@@ -1,3 +1,4 @@
+import { SecurityQuestions } from '../auth/PasswordRecovery';
 import { administration, SessionData } from '../../services/administration';
 import React, { useEffect, useState } from 'react';
 import { 
@@ -23,6 +24,7 @@ import {
 import { Empresa, TasaBCV } from '../../types';
 
 interface SettingsScreenProps {
+  advanced?: boolean;
   empresa: Empresa;
   account: SessionData | null;
   onAccountChange: (account: SessionData) => void;
@@ -32,6 +34,7 @@ interface SettingsScreenProps {
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
+  advanced = true,
   empresa,
   account,
   onAccountChange,
@@ -41,6 +44,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 }) => {
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const [showQuestions, setShowQuestions] = useState(false);
+  const editCompany = advanced && account?.admin;
   const profile = account?.profile;
   const [firstName, ...lastNames] = (profile?.nombre_completo || '').split(' ');
   // Carnet de Identidad y Perfil (Estilo GT)
@@ -94,9 +99,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       await administration('saveSettings', {
         nombre: [nombre.trim(), apellido.trim()].filter(Boolean).join(' '),
         telefono: telefonoPersonal, preferencias: { modoImpresora, notifModulos },
-        company: account.admin ? company : undefined
+        company: editCompany ? company : undefined
       });
-      if (account.admin) onUpdateEmpresa?.({ ...empresa, ...company });
+      if (editCompany) onUpdateEmpresa?.({ ...empresa, ...company });
       onAccountChange(await administration<SessionData>('settings'));
       setGuardadoExitoso(true);
     } catch (err) {
@@ -165,7 +170,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         {/* COLUMNA IZQUIERDA: DATOS DE EMPRESA Y PERFIL (7 Cols) */}
         <div className="lg:col-span-7 space-y-6">
           {/* Ficha Fiscal de la Empresa */}
-          <div className="bg-[#07142e] border border-cyan-500/20 rounded-2xl p-5 shadow-xl space-y-4">
+          {advanced && (<div className="bg-[#07142e] border border-cyan-500/20 rounded-2xl p-5 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-cyan-500/20 pb-3">
               <h3 className="text-sm font-extrabold text-white flex items-center space-x-2">
                 <Building2 className="w-4 h-4 text-cyan-400" />
@@ -232,8 +237,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 />
               </div>
             </div>
-          </div>
-
+          </div>)}
           {/* Perfil del Operador */}
           <div className="bg-[#07142e] border border-cyan-500/20 rounded-2xl p-5 shadow-xl space-y-4">
             <h3 className="text-sm font-extrabold text-white flex items-center space-x-2 border-b border-cyan-500/20 pb-3">
@@ -288,7 +292,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         {/* COLUMNA DERECHA: PARÁMETROS, NOTIFICACIONES Y SEGURIDAD (5 Cols) */}
         <div className="lg:col-span-5 space-y-6">
           {/* Parámetros Fiscales SENIAT */}
-          <div className="bg-[#07142e] border border-cyan-500/20 rounded-2xl p-5 shadow-xl space-y-4">
+          {advanced && (<div className="bg-[#07142e] border border-cyan-500/20 rounded-2xl p-5 shadow-xl space-y-4">
             <h3 className="text-sm font-extrabold text-white flex items-center space-x-2 border-b border-cyan-500/20 pb-3">
               <Scale className="w-4 h-4 text-cyan-400" />
               <span>Tributación Venezolana</span>
@@ -336,8 +340,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 </div>
               </div>
             </div>
-          </div>
-
+          </div>)}
           {/* Notificaciones por Módulo (Directamente del estándar GT) */}
           <div className="bg-[#07142e] border border-cyan-500/20 rounded-2xl p-5 shadow-xl space-y-4">
             <h3 className="text-sm font-extrabold text-white flex items-center space-x-2 border-b border-cyan-500/20 pb-3">
@@ -415,7 +418,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </button>
         </div>
       </form>
-      {account?.admin && <BackupPanel />}
+      {account && <div className="space-y-3">
+        {!showQuestions && <button type="button" className="rounded-xl border border-cyan-700 px-4 py-2 text-sm text-cyan-300" onClick={() => setShowQuestions(true)}>Configurar preguntas de seguridad</button>}
+        {showQuestions && <SecurityQuestions onClose={() => setShowQuestions(false)} />}
+      </div>}
+      {advanced && account?.admin && <BackupPanel />}
     </div>
   );
 };

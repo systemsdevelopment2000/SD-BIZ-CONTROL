@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { ResetPassword } from './components/auth/PasswordRecovery';
+import { allowsWorkspaceTab, type WorkspaceMode } from './services/workspaceMode';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   EMPRESAS_DEMO, 
   SUCURSALES_DEMO, 
@@ -47,6 +49,11 @@ export const App: React.FC = () => {
   const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+  const [demoMode, setDemoMode] = useState<WorkspaceMode>('pro');
+  const [modePending, setModePending] = useState(false);
+  const [modeError, setModeError] = useState('');
+  const [recovery, setRecovery] = useState(false);
+  const recoveryRef = useRef(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 
   // Estado de Tasas en Vivo
@@ -119,6 +126,12 @@ export const App: React.FC = () => {
     let request = 0;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const id = ++request;
+      if (session && (event === 'PASSWORD_RECOVERY' || recoveryRef.current ||
+        new URLSearchParams(location.search).get('recuperacion') === '1')) {
+        recoveryRef.current = true;
+        setRecovery(true);
+        return;
+      }
       if (!session) {
         setAccount(null);
         if (event === 'SIGNED_OUT') setCurrentUser(null);
@@ -131,7 +144,7 @@ export const App: React.FC = () => {
           setSessionError('');
           setAccount(info);
           setCurrentUser({
-            username: info.profile.email,
+            username: info.profile.usuario || info.profile.email,
             nombre: info.profile.nombre_completo,
             rol: info.profile.roles?.nombre || 'Usuario',
             mustChangePassword: info.mustChangePassword
@@ -160,7 +173,31 @@ export const App: React.FC = () => {
     void supabase.auth.signOut();
   };
 
+  const mode = currentUser?.demo ? demoMode : account?.profile.modo_interfaz ?? 'pro';
+  const cambiarModo = async (next: WorkspaceMode) => {
+    if (modePending || next === mode) return;
+    setModeError('');
+    if (currentUser?.demo) {
+      setDemoMode(next);
+    } else {
+      const id = account?.profile.id;
+      if (!id) return;
+      setModePending(true);
+      try {
+        await administration('saveWorkspaceMode', { mode: next });
+        setAccount(previous => previous?.profile.id === id ? { ...previous, profile: { ...previous.profile, modo_interfaz: next } } : previous);
+      } catch (error) {
+        setModeError((error as Error).message);
+        return;
+      } finally {
+        setModePending(false);
+      }
+    }
+    setActiveTab(tab => allowsWorkspaceTab(next, tab) ? tab : 'dashboard');
+  };
+
   const canView = (tab: TabType) => {
+    if (!allowsWorkspaceTab(mode, tab)) return false;
     if (tab === 'dashboard' || tab === 'help' || tab === 'settings') return true;
     if (tab === 'users') return Boolean(account?.admin);
     if (account?.admin || currentUser?.demo) return true;
@@ -260,6 +297,18 @@ export const App: React.FC = () => {
     setAsientos([nuevoAsiento, ...asientos]);
   };
 
+  if (recovery) {
+    return <ResetPassword onClose={() => {
+      const url = new URL(location.href);
+      url.searchParams.delete('recuperacion');
+      url.hash = '';
+      history.replaceState(null, '', url);
+      recoveryRef.current = false;
+      setRecovery(false);
+      handleLogout();
+    }} />;
+  }
+
   // Si no está autenticado, mostrar pantalla de Login
   if (!currentUser) {
     return <><LoginScreen onLoginSuccess={handleLoginSuccess} />{sessionError && <p role="alert" className="fixed bottom-4 right-4 z-50 rounded bg-rose-950 p-3 text-white">{sessionError}</p>}</>;
@@ -283,6 +332,7 @@ export const App: React.FC = () => {
         onOpenHelp={() => setActiveTab('help')}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
         onOpenChangePassword={() => {
+          if (currentUser.mustChangePassword) return;
           setIsMandatoryChangePassword(false);
           setIsChangePasswordOpen(true);
         }}
@@ -291,12 +341,27 @@ export const App: React.FC = () => {
         onToggleSidebar={() => setIsSidebarCollapsed(prev => !prev)}
       />
 
+      {!currentUser.mustChangePassword && (
+        <div className="flex items-center justify-end gap-3 border-b border-slate-300 px-4 py-2 dark:border-slate-700">
+          {modeError && <p role="alert" className="text-sm text-rose-500">{modeError}</p>}
+          <div role="group" aria-label="Modo de SD-BIZ" className="inline-flex rounded-full bg-slate-200 p-1 dark:bg-slate-800">
+            {(['lite', 'pro'] as const).map(option => (
+              <button type="button" key={option} aria-pressed={mode === option} disabled={modePending}
+                className={'rounded-full px-4 py-1 text-sm font-bold ' + (mode === option ? 'bg-blue-700 text-white' : 'text-slate-700 dark:text-slate-300')}
+                onClick={() => void cambiarModo(option)}>
+                {option === 'lite' ? 'Lite' : 'Pro'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex-1 flex overflow-hidden">
         {/* Menú Lateral Plegable */}
         <Sidebar
           activeTab={visibleTab}
           canView={canView}
-          setActiveTab={setActiveTab}
+          setActiveTab={tab => { if (canView(tab)) setActiveTab(tab); }}
           isCollapsed={isSidebarCollapsed}
           setIsCollapsed={setIsSidebarCollapsed}
         />
@@ -309,12 +374,13 @@ export const App: React.FC = () => {
               empresa={empresaActiva}
               facturas={facturas}
               tasaBCV={tasaBCV}
-              onNavigateTab={setActiveTab}
+              onNavigateTab={tab => { if (canView(tab)) setActiveTab(tab); }}
             />
           )}
 
           {visibleTab === 'sales' && (
-            <InvoiceScreen
+            <InvoiceScreen key={mode}
+              advanced={mode === 'pro'}
               empresa={empresaActiva}
               clientes={clientes}
               productos={productos}
@@ -408,6 +474,7 @@ export const App: React.FC = () => {
 
           {visibleTab === 'settings' && (
             <SettingsScreen
+              advanced={mode === 'pro'}
               empresa={empresaActiva}
               tasaBCV={tasaBCV}
               onUpdateEmpresa={setEmpresaActiva}

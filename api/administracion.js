@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { checkAnswers, findLoginProfile, hashAnswer, validAnswers } from '../server/acceso.js';
 
 function checked(result) {
   if (result.error) throw result.error;
@@ -19,6 +20,40 @@ export default async function handler(req, res) {
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
   try {
+    const { action, ...input } = req.body || {};
+    const authKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+    if (action === 'login' || action === 'recover') {
+      if (!authKey) invalid('El acceso de Supabase está pendiente de configurar.', 503);
+      const client = createClient(url, authKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const recoveryUrl = process.env.SD_RECOVERY_URL;
+      if (action === 'recover' && !recoveryUrl) invalid('La recuperación por correo está pendiente de configurar.', 503);
+      const identity = await findLoginProfile(db, input.identifier);
+
+      if (action === 'recover') {
+        if (identity?.activo && !identity.archivado_en && identity.auth_user_id) {
+          const hashes = checked(await db.rpc('sd_intento_recuperacion', { p_usuario: identity.id }));
+          if (hashes && await checkAnswers(input.answers, hashes)) {
+            const account = await db.auth.admin.getUserById(identity.auth_user_id);
+            if (!account.error && account.data.user && !account.data.user.app_metadata.cambio_clave) {
+              const result = await client.auth.resetPasswordForEmail(identity.email, { redirectTo: recoveryUrl });
+              if (result.error) console.error('Recuperación SD-BIZ', result.error.code || result.error.name);
+            }
+          }
+        }
+        return res.json({ ok: true });
+      }
+
+      if (!identity?.activo || identity.archivado_en || !identity.auth_user_id ||
+          typeof input.password !== 'string' || input.password.length > 256) {
+        invalid('Verifica el usuario y la contraseña.', 401);
+      }
+      const { data, error } = await client.auth.signInWithPassword({ email: identity.email, password: input.password });
+      if (error || !data.session || data.user?.id !== identity.auth_user_id) {
+        invalid('Verifica el usuario y la contraseña.', 401);
+      }
+      return res.json({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
+    }
+
     const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
     if (!token) invalid('Inicia sesión.', 401);
     const auth = await db.auth.getUser(token);
@@ -26,23 +61,45 @@ export default async function handler(req, res) {
     const profile = checked(await db.from('usuarios').select('*, roles(clave,nombre)').eq('auth_user_id', auth.data.user.id).maybeSingle());
     if (!profile?.activo || profile.archivado_en) invalid('Cuenta sin acceso.', 403);
     const admin = profile.roles?.clave === 'admin';
-    const { action, ...input } = req.body || {};
     if (action === 'changePassword') {
-      if (typeof input.next !== 'string' || input.next.length < 10 || input.next === input.current) invalid('Usa una contraseña nueva de al menos 10 caracteres.');
+      if (typeof input.next !== 'string' || input.next.length < 10 || input.next.length > 72 || input.next === input.current) invalid('Usa una contraseña nueva de 10 a 72 caracteres.');
       const verifier = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
       const proof = await verifier.auth.signInWithPassword({ email: auth.data.user.email, password: input.current });
       if (proof.error) invalid('La contraseña actual es incorrecta.');
       checked(await db.auth.admin.updateUserById(auth.data.user.id, { password: input.next, app_metadata: { cambio_clave: false } }));
       return res.json({ ok: true });
     }
-    if (action !== 'session' && auth.data.user.app_metadata.cambio_clave) invalid('Debes cambiar tu contraseña.', 403);
+    if (auth.data.user.app_metadata.cambio_clave) {
+      if (action !== 'session') invalid('Debes cambiar tu contraseña.', 403);
+      return res.json({ profile, admin: false, permissions: {}, mustChangePassword: true });
+    }
+
+    if (action === 'saveSecurityQuestions') {
+      if (!validAnswers(input.answers)) invalid('Escribe dos respuestas distintas de 4 a 120 caracteres.');
+      if (typeof input.current !== 'string' || !input.current || input.current.length > 256) invalid('Confirma tu contraseña actual.');
+      if (!authKey) invalid('El acceso de Supabase está pendiente de configurar.', 503);
+      const verifier = createClient(url, authKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const proof = await verifier.auth.signInWithPassword({ email: auth.data.user.email, password: input.current });
+      if (proof.error) invalid('La contraseña actual es incorrecta.', 401);
+      checked(await db.rpc('sd_configurar_preguntas', {
+        p_usuario: profile.id,
+        p_respuestas: await Promise.all(input.answers.map(hashAnswer))
+      }));
+      return res.json({ ok: true });
+    }
+
+    if (action === 'saveWorkspaceMode') {
+      if (input.mode !== 'lite' && input.mode !== 'pro') invalid('Modo inválido.');
+      checked(await db.rpc('sd_guardar_modo', { p_usuario: profile.id, p_modo: input.mode }));
+      return res.json({ ok: true });
+    }
 
     if (action === 'session' || action === 'settings') {
       const config = checked(await db.from('config').select('valor').eq('clave', 'empresa').maybeSingle());
       const role = profile.rol_id && checked(await db.from('roles_permisos').select('permisos').eq('rol_id', profile.rol_id).maybeSingle());
       return res.json({
         profile, admin, company: config?.valor, permissions: role?.permisos || {},
-        mustChangePassword: Boolean(auth.data.user.app_metadata.cambio_clave),
+        mustChangePassword: false,
         lastSignIn: auth.data.user.last_sign_in_at
       });
     }

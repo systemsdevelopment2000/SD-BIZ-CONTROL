@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs",
+    "verificar:totales-version": "node scripts/verificar-version-totales.mjs"
   },
   "dependencies": {
+    "@sd/totales-venta": "file:packages/totales-venta/releases/sd-totales-venta-0.1.0.tgz",
     "@supabase/supabase-js": "^2.120.0",
     "@types/pg": "^8.23.1",
     "clsx": "^2.1.1",
@@ -28,6 +31,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
+    "react-test-renderer": "18.3.1",
     "tailwindcss": "^3.4.17",
     "typescript": "~5.6.2",
     "vite": "^6.0.7"

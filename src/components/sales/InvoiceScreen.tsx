@@ -20,6 +20,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 interface InvoiceScreenProps {
+  advanced?: boolean;
   empresa: Empresa;
   clientes: Cliente[];
   productos: Producto[];
@@ -29,6 +30,7 @@ interface InvoiceScreenProps {
 }
 
 export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
+  advanced = true,
   empresa,
   clientes,
   productos,
@@ -288,7 +290,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
             <span>Facturación Legal SENIAT</span>
           </button>
 
-          <button
+          {advanced && (<button
             onClick={() => setViewMode('simulator')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 ${
               viewMode === 'simulator'
@@ -298,7 +300,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
           >
             <Calculator className="w-4 h-4" />
             <span>Simulador Didáctico (Pág. 31)</span>
-          </button>
+          </button>)}
         </div>
 
         {viewMode === 'list' && (

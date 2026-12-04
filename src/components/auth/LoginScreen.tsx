@@ -1,3 +1,5 @@
+import { RequestRecovery } from './PasswordRecovery';
+import { administration } from '../../services/administration';
 import { supabase } from '../../services/supabaseClient';
 import React, { useState } from 'react';
 import { 
@@ -29,6 +31,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
+  const [recovering, setRecovering] = useState(false);
 
   const modules = [
     { name: 'Ventas', icon: TrendingUp },
@@ -50,10 +53,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     if (rememberMe) localStorage.removeItem('sd_ephemeral');
     else localStorage.setItem('sd_ephemeral', '1');
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email: username.trim(), password });
-      if (error) setError('Verifica el correo y la contraseña.');
-    } catch {
-      setError('No se pudo conectar con Supabase.');
+      const tokens = await administration<{ access_token: string; refresh_token: string }>('login', { identifier: username, password });
+      const { error } = await supabase.auth.setSession(tokens);
+      if (error) throw error;
+      setPassword('');
+    } catch (error) {
+      setError((error as Error).message);
     } finally {
       setLoading(false);
     }
@@ -148,6 +153,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
             )}
 
             {/* Formulario */}
+            {recovering ? <RequestRecovery initialUser={username} onClose={() => setRecovering(false)} /> : <>
             <form onSubmit={handleLogin} className="space-y-4">
               {/* Campo Usuario */}
               <div>
@@ -156,10 +162,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                     <User className="w-4 h-4" />
                   </div>
                   <input
-                    type="email"
+                    type="text"
                     autoComplete="username"
                     required
-                    placeholder="Correo electrónico"
+                    placeholder="Usuario o correo"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     className="w-full pl-10 pr-4 py-3 bg-[#0d1c38]/90 border border-cyan-500/30 rounded-xl text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-all shadow-inner"
@@ -205,7 +211,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                 </label>
                 <button
                   type="button"
-                  onClick={() => alert('Para reestablecer su clave comuníquese con el administrador del sistema.')}
+                  onClick={() => { setError(''); setPassword(''); setRecovering(true); }}
                   className="text-cyan-400 hover:text-cyan-300 font-semibold"
                 >
                   ¿Olvidaste tu contraseña?
@@ -222,6 +228,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
               </button>
             </form>
               <button type="button" className="mt-4 text-sm text-cyan-300" onClick={() => onLoginSuccess({ username: 'demo', nombre: 'Demostración', rol: 'Demo', demo: true })}>Explorar demostración</button>
+            </>}
 
             {/* Footer con Branding dentro de la Card */}
             <div className="pt-4 border-t border-cyan-500/20 text-center">

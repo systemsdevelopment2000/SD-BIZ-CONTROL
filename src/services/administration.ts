@@ -1,3 +1,4 @@
+import type { WorkspaceMode } from './workspaceMode';
 import { supabase } from './supabaseClient';
 
 export async function administration<T>(action: string, input: object = {}): Promise<T> {
@@ -22,6 +23,8 @@ export interface Profile {
   id: string;
   nombre_completo: string;
   email: string;
+  usuario?: string | null;
+  modo_interfaz?: WorkspaceMode;
   telefono: string | null;
   departamento: string | null;
   activo: boolean;
