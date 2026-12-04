@@ -4,11 +4,5 @@
       "source": "/((?!api/).*)",
       "destination": "/"
     }
-  ],
-  "crons": [
-    {
-      "path": "/api/respaldo-automatico",
-      "schedule": "0 12 * * *"
-    }
   ]
 }
