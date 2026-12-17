@@ -147,7 +147,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
       serie: 'A',
       numeroFactura: nextNum,
       numeroControl: nextControl,
-      medioEmision: empresa.medioEmisionPredeterminado,
+      medioEmision: (sede?'DIGITAL':empresa.medioEmisionPredeterminado),
       fechaEmision: new Date().toISOString().split('T')[0],
       horaEmision: new Date().toLocaleTimeString(),
       condicionPago,
@@ -492,7 +492,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
 
               {/* Fila de Datos Fiscales Asignados */}
               <div className="bg-sd-electric/10 border border-sd-electric/30 rounded-xl p-3 flex flex-wrap items-center justify-between text-[11px] text-sd-royal dark:text-sd-cyan">
-                <span><strong>Medio Fiscal:</strong> {empresa.medioEmisionPredeterminado}</span>
+                <span><strong>Medio Fiscal:</strong> {(sede?'DIGITAL':empresa.medioEmisionPredeterminado)}</span>
                 <span>El servidor asigna el número al guardar.</span>
                 <span><strong>Tasa Oficial BCV:</strong> Bs. {tasaBCV.tasa.toFixed(4)}</span>
               </div>

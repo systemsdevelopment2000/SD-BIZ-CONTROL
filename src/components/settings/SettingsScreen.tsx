@@ -65,11 +65,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [esSujetoPasivoEspecial, setEsSujetoPasivoEspecial] = useState(empresa.esSujetoPasivoEspecial);
   const alicuotaIGTF=3;
   const [esAgentePercepcionIGTF,setPercibe]=useState(empresa.esAgentePercepcionIGTF);
+  const [esAgenteRetencionISLR,setIslr]=useState(empresa.esAgenteRetencionISLR);
   const [esAgenteRetencionIVA,setRetiene]=useState(empresa.esAgenteRetencionIVA);
   const [porcentajeRetencionIVA, setPorcentajeRetencionIVA] = useState(account?.company?.porcentajeRetencionIVA ?? 75);
 
   // Formato de Impresión
-  const [modoImpresora, setModoImpresora] = useState<'termica80' | 'carta' | 'fiscal'>(profile?.preferencias?.modoImpresora ?? 'termica80');
+  const [modoImpresora, setModoImpresora] = useState<'termica80' | 'carta' | 'fiscal'>(profile?.preferencias?.modoImpresora==='termica80'?'termica80':'carta');
 
   // Notificaciones por Módulo (Estilo GT)
   const [notifModulos, setNotifModulos] = useState<Record<string, boolean>>({
@@ -95,7 +96,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setGuardadoExitoso(false);
     const company = {
       razonSocial, rif, domicilioFiscal: domicilio, telefono: telefonoEmpresa,
-      email: emailEmpresa, esSujetoPasivoEspecial, esAgentePercepcionIGTF, esAgenteRetencionIVA, alicuotaIGTF, porcentajeRetencionIVA
+      email: emailEmpresa, esSujetoPasivoEspecial, esAgentePercepcionIGTF, esAgenteRetencionIVA, esAgenteRetencionISLR, alicuotaIGTF, porcentajeRetencionIVA
     };
     try {
       await administration('saveSettings', {
@@ -329,7 +330,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
                 <div>
                   <label className="block"><input type="checkbox" checked={esAgentePercepcionIGTF} onChange={ev=>setPercibe(ev.target.checked)}/> Agente de percepción IGTF</label>
-                    <label className="block"><input type="checkbox" checked={esAgenteRetencionIVA} onChange={ev=>setRetiene(ev.target.checked)}/> Agente de retención IVA</label>
+                    <label className="block"><input type="checkbox" checked={esAgenteRetencionIVA} onChange={ev=>setRetiene(ev.target.checked)}/> Agente de retención IVA</label><label className="block"><input type="checkbox" checked={esAgenteRetencionISLR} onChange={ev=>setIslr(ev.target.checked)}/> Agente de retención ISLR</label>
                     <label className="block text-slate-300 font-semibold mb-1">Retención IVA (%)</label>
                   <select
                     disabled={!account?.admin}
@@ -393,7 +394,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               {[
                 { id: 'termica80', label: 'Térmica 80mm' },
                 { id: 'carta', label: 'Hoja Carta' },
-                { id: 'fiscal', label: 'Fiscal Serial' },
               ].map(m => (
                 <button
                   type="button"

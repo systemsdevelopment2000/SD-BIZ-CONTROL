@@ -66,8 +66,8 @@ export async function disponible() {
   if (Date.now() < verifiedUntil) return true;
   try {
     const result = await backendPool()
-      .query(`select count(*)=5 as ok from pg_tables where schemaname='public' and rowsecurity
-       and tablename in ('empresas','almacenes','facturas_venta','operaciones_sd','asientos_detalles')
+      .query(`select count(*)=12 as ok from pg_tables where schemaname='public' and rowsecurity
+       and tablename in ('empresas','almacenes','facturas_venta','operaciones_sd','asientos_detalles','retenciones','retencion_documentos','retenciones_conceptos','sd_devoluciones','sd_lote_venta','notas_credito_venta','lotes')
        and has_table_privilege(current_user,format('public.%I',tablename),'SELECT')`);
     if (!result.rows[0]?.ok) return false;
     verifiedUntil = Date.now() + 60000;

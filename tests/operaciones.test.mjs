@@ -29,6 +29,10 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
   const db = new PGlite({ extensions: { 'uuid-ossp': uuid_ossp, pgcrypto } });
   t.after(() => db.close());
   await db.exec('create role anon; create role authenticated; create role service_role;');
+  await db.exec(`create schema auth;
+    create function auth.uid() returns uuid language sql as $$select current_setting('test.uid',true)::uuid$$;
+    grant usage on schema auth to authenticated;
+    create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;`);
   for (let i = 0; i < 2; i++)
     for (const name of [
       'compatibilidad',
@@ -39,8 +43,23 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
       'respaldo-manual',
       'operaciones',
       'rol-api',
+      ...(i === 0 ? ['gt-1.0.0'] : []),
+      'ampliacion',
     ]) {
-      await db.exec(await readFile('database/' + name + '.sql', 'utf8'));
+      const sql = await readFile('database/' + name + '.sql', 'utf8');
+      try {
+        await db.exec(sql);
+      } catch (err) {
+        throw Error(
+          name +
+            ' ' +
+            err.message +
+            ' ' +
+            err.detail +
+            ' ' +
+            sql.slice(Math.max(0, Number(err.position) - 60), Number(err.position) + 90),
+        );
+      }
     }
   const q = async (sql, params = []) => (await db.query(sql, params)).rows;
   assert.deepEqual(
@@ -76,6 +95,7 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
     especial: true,
     igtf: true,
     retiene: true,
+    islr: true,
   };
   almacenId = (await call('empresa', company)).id;
   const { sede, fecha } = await call('leer');
@@ -172,8 +192,15 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
     server: { middlewareMode: true, ws: false, watch: null },
   });
   t.after(() => vite.close());
+  const { default: FiscalGT } = await vite.ssrLoadModule('/src/components/FiscalGT.tsx');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const html = renderToStaticMarkup(
+    React.createElement(FiscalGT, { x: final, account: { profile: { usuario: 'admin' } } }),
+  );
+  assert.match(html, /Configuración fiscal/);
   const { Operaciones } = await vite.ssrLoadModule('/src/components/Operaciones.tsx');
   for (const tab of [
+    'sales',
     'clients',
     'suppliers',
     'finance',
@@ -245,4 +272,110 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
   assert.equal(restricted.productos.length, 1);
   assert.equal(restricted.facturas.length, 0);
   await assert.rejects(call('producto', {}, randomUUID(), other), /autorización/);
+  const sku = (
+    await call('producto', {
+      codigo: 'LOT',
+      nombre: 'Lote',
+      lotes: true,
+      tipo: 'BIEN',
+      clase: 'GRAVADO_GENERAL',
+      stock: 0,
+      costo: 10,
+      precio: 10,
+      minimo: 0,
+    })
+  ).id;
+  const item = { productoId: sku, cantidad: 3, precioUnitarioUSD: 10 };
+  const concepto = compra.estado.conceptos.find((c) => c.id.endsWith(':PJD')).id;
+  const loteDoc = {
+    ...doc,
+    numero: 'L1',
+    concepto,
+    detalles: [
+      { ...item, lote: 'B', vence: '2099-01-01' },
+      { ...item, lote: 'A', vence: '2098-01-01' },
+    ],
+  };
+  const entrada = await call('compra', loteDoc);
+  assert.ok(entrada.estado.compras.find((c) => c.id === entrada.id).retenidoISLR > 0);
+  const salida = await call('venta', { ...doc, detalles: [{ ...item, cantidad: 5 }] });
+  const factura = salida.estado.facturas[0];
+  assert.equal(factura.medioEmision, 'DIGITAL');
+  assert.equal(salida.estado.lotes[0].cantidad_disponible, 0);
+  const nota = (n) => ({ facturaId: salida.id, motivo: 'Retorno', cantidades: { [factura.detalles[0].id]: n } });
+  const parcial = await call('nota', nota(2));
+  const { documentoDigital } = await vite.ssrLoadModule('/src/services/documentoDigital.ts');
+  for (const n of [undefined, parcial.estado.notas[0]])
+    assert.ok(documentoDigital(sede.empresa, factura, n).output().startsWith('%PDF'));
+  assert.equal(parcial.estado.lotes[0].cantidad_disponible, 2);
+  assert.equal(parcial.estado.notas[0].total_nota_usd, 23.2);
+  await assert.rejects(call('nota', nota(4)), /supera/);
+  const cierre = await call('nota', nota(3));
+  assert.equal(cierre.estado.facturas[0].estado, 'ANULADA_POR_NC');
+  assert.deepEqual(
+    cierre.estado.lotes.map((z) => z.cantidad_disponible),
+    [3, 3],
+  );
+  await assert.rejects(call('nota', nota(1)), /disponible/);
+  const paid = await call('nota', {
+    facturaId: final.facturas[0].id,
+    motivo: 'Devolución de contado',
+    cantidades: { [final.facturas[0].detalles[0].id]: 5 },
+  });
+  assert.equal(paid.estado.notas[0].credito_cliente_usd, 59.74);
+  assert.deepEqual(
+    await q(
+      'select asiento_id from asientos_detalles group by asiento_id having sum(debe_usd-haber_usd)<>0 or sum(debe_ves-haber_ves)<>0',
+    ),
+    [],
+  );
+  await db.exec('reset role;set role authenticated');
+  await q("select set_config('test.uid',$1,false)", [other]);
+  assert.deepEqual(await q('select * from retenciones'), []);
+  assert.deepEqual(await q('select * from sd_gt_proveedores'), []);
+  await q("select set_config('test.uid',$1,false)", [auth]);
+  assert.ok((await q('select * from retenciones')).length > 0);
+  assert.equal((await q('select * from sd_gt_proveedores')).length, 1);
+  await assert.rejects(q('update retenciones set monto=0'), /contabilizada/);
+  const registro = await q("select retencion_factura_registrar($1::jsonb,'[]'::jsonb) r", [
+    JSON.stringify({
+      empresa_id: sede.empresaId,
+      rol: 'practicada',
+      solo_documento: true,
+      rif: tercero.rif,
+      proveedor_id: proveedorId,
+      factura_nro: 'EXT',
+      factura_control: '100',
+      factura_fecha: fecha,
+      factura_total: 116,
+      iva_monto: 16,
+      moneda: 'USD',
+      tasa: doc.tasa,
+    }),
+  ]);
+  assert.ok(registro[0].r.factura.id);
+  await q("select retencion_lineas_registrar($1,$2::jsonb,$3,'Prueba')", [
+    registro[0].r.factura.id,
+    JSON.stringify([{ tipo: 'IVA', monto: 12, base: 100, porcentaje: 75, iva_monto: 16, fecha }]),
+    fecha.slice(0, 7).replace('-', ''),
+  ]);
+  const { aRetencion } = await vite.ssrLoadModule(
+    '/packages/fiscal-gt/1.0.0/modules/libroFiscal/retencionesFiscal.repository.js',
+  );
+  const { armarTxtIva } = await import('../packages/fiscal-gt/1.0.0/modules/retenciones/txtSeniatIva.js');
+  const { armarXmlIslr } = await import('../packages/fiscal-gt/1.0.0/modules/retenciones/xmlSeniatIslr.js');
+  const filas = (await q("select row_to_json(r) as fila from retenciones r where factura_nro='L1'")).map((x) =>
+    aRetencion(x.fila),
+  );
+  for (const exportar of [armarTxtIva, armarXmlIslr]) {
+    const archivo = exportar({
+      filas,
+      periodo: fecha.slice(0, 7).replace('-', ''),
+      rifAgente: company.rif,
+      razonSocial: company.razonSocial,
+    });
+    assert.equal(archivo.lineas, 1);
+    assert.deepEqual(archivo.faltan, []);
+    assert.ok(archivo.contenido.includes(tercero.rif));
+  }
 });

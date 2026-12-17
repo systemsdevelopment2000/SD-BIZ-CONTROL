@@ -18,6 +18,8 @@ export interface Sede extends Almacen {
   acceso: 'TOTAL' | 'LECTURA';
 }
 interface Compra {
+  retenidoISLR: number | null;
+  comprobanteISLR: string | null;
   id: string;
   numeroFacturaProveedor: string;
   numeroControlProveedor: string;
@@ -33,6 +35,22 @@ interface Compra {
   numeroComprobante: string | null;
 }
 export interface Estado {
+  lotes: { nombre: string; numero_lote: string; fecha_vencimiento: string; cantidad_disponible: number }[];
+  conceptos: { id: string; nombre: string; porcentaje: number }[];
+  notas: {
+    id: string;
+    factura_origen_id: string;
+    origen: string;
+    fecha_emision: string;
+    numero_nota: string;
+    motivo: string;
+    total_nota_usd: number;
+    total_nota_ves: number;
+    credito_cliente_usd: number;
+    monto_iva_usd: number;
+    monto_igtf_usd: number;
+    detalles: { descripcion: string; cantidad: number; base: number; iva: number }[];
+  }[];
   sedes: Sede[];
   sede: Sede;
   tasa?: number;

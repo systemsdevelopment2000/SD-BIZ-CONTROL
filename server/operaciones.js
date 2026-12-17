@@ -1,3 +1,5 @@
+import { devolver } from './devolucion.js';
+import { retener, conceptos } from './fiscal.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { calcularTotalesVenta } from '@sd/totales-venta';
 import { partidas, round } from './libro.js';
@@ -25,6 +27,7 @@ const modules = {
   cliente: 'clientes',
   proveedor: 'proveedores',
   producto: 'inventario',
+  nota: 'ventas',
   venta: 'ventas',
   pos: 'pos',
   compra: 'compras',
@@ -75,7 +78,7 @@ export async function operar(db, authId, input) {
     check([75, 100].includes(d.porcentajeRetencionIVA));
     await query(
       `update empresas set razon_social=$2,rif=$3,domicilio_fiscal=$4,telefono=$5,email=$6,es_sujeto_pasivo_especial=$7,
-      porcentaje_retencion_iva=$8,es_agente_percepcion_igtf=$9,es_agente_retencion_iva=$10,updated_at=now() where id=$1`,
+      porcentaje_retencion_iva=$8,es_agente_percepcion_igtf=$9,es_agente_retencion_iva=$10,es_agente_retencion_islr=$11,updated_at=now() where id=$1`,
       d.id,
       str(d.razonSocial),
       str(d.rif, 20),
@@ -86,6 +89,7 @@ export async function operar(db, authId, input) {
       d.porcentajeRetencionIVA,
       !!d.esAgentePercepcionIGTF,
       !!d.esAgenteRetencionIVA,
+      !!d.esAgenteRetencionISLR,
     );
     return { ok: true };
   }
@@ -129,6 +133,7 @@ export async function operar(db, authId, input) {
             es_sujeto_pasivo_especial: !!d.especial,
             es_agente_percepcion_igtf: !!d.igtf,
             es_agente_retencion_iva: !!d.retiene,
+            es_agente_retencion_islr: !!d.islr,
           })
         : d.empresaId;
     const codigo = str(d.codigo, 20).toUpperCase();
@@ -209,9 +214,9 @@ export async function operar(db, authId, input) {
     const productos = allowed('ventas', 'pos', 'compras', 'inventario', 'reportes')
       ? (
           await rows(
-            `select p.id,p.empresa_id,p.codigo_interno,p.codigo_barras,p.nombre,p.descripcion,p.tipo_producto,p.activo,
+            `select p.id,p.empresa_id,p.codigo_interno,p.codigo_barras,p.nombre,p.descripcion,p.tipo_producto,p.maneja_lotes,p.activo,
       p.clasificacion_fiscal,p.precio_venta_usd,p.stock_minimo,case when $3 then p.costo_promedio_usd else 0 end costo_promedio_usd,
-      coalesce(x.cantidad_disponible,0) stock_actual,coalesce(c.nombre,'General') categoria,coalesce(u.codigo,'UND') unidad_medida
+      case when p.maneja_lotes then (select coalesce(sum(z.cantidad_disponible),0) from lotes z where z.producto_id=p.id and z.almacen_id=$2 and z.empresa_id=p.empresa_id and activo and fecha_vencimiento>=(now() at time zone 'America/Caracas')::date) else coalesce(x.cantidad_disponible,0) end stock_actual,coalesce(c.nombre,'General') categoria,coalesce(u.codigo,'UND') unidad_medida
       from productos p left join existencias x on x.producto_id=p.id and x.almacen_id=$2 and x.empresa_id=p.empresa_id
       left join categorias_productos c on c.id=p.categoria_id and c.empresa_id=p.empresa_id left join unidades_medida u on u.id=p.unidad_medida_id
       where p.empresa_id=$1 and p.activo order by p.nombre`,
@@ -225,7 +230,7 @@ export async function operar(db, authId, input) {
       ? (
           await rows(
             `select f.*,coalesce(f.cliente_historico,row_to_json(c)::jsonb) cliente,
-      (select json_agg(l) from facturas_venta_detalles l where l.factura_id=f.id) detalles
+      (select json_agg(to_jsonb(l)||jsonb_build_object('devuelto',coalesce((select sum(cantidad) from sd_devoluciones where detalle_id=l.id),0),'lotes',(select string_agg(z.numero_lote||' ('||x.cantidad||')',', ') from sd_lote_venta x join lotes z on z.id=x.lote_id where x.detalle_id=l.id))) from facturas_venta_detalles l where l.factura_id=f.id) detalles
       from facturas_venta f join clientes c on c.id=f.cliente_id and c.empresa_id=f.empresa_id
       where f.empresa_id=$1 and f.almacen_id=$2 order by f.created_at desc`,
             e,
@@ -246,9 +251,9 @@ export async function operar(db, authId, input) {
     const compras = viewBuys
       ? (
           await rows(
-            `select f.*,p.razon_social proveedor,p.rif,r.monto_iva_retenido_ves retenido,r.numero_comprobante
+            `select f.*,p.razon_social proveedor,p.rif,r.monto_iva_retenido_ves retenido,r.numero_comprobante,i.monto_islr_retenido_ves retenido_islr,i.numero_comprobante comprobante_islr
       from facturas_compra f join proveedores p on p.id=f.proveedor_id and p.empresa_id=f.empresa_id
-      left join comprobantes_retencion_iva r on r.factura_compra_id=f.id and r.empresa_id=f.empresa_id
+      left join comprobantes_retencion_islr i on i.factura_compra_id=f.id and i.empresa_id=f.empresa_id left join comprobantes_retencion_iva r on r.factura_compra_id=f.id and r.empresa_id=f.empresa_id
       where f.empresa_id=$1 and f.almacen_id=$2 order by f.created_at desc`,
             e,
             a,
@@ -303,6 +308,22 @@ export async function operar(db, authId, input) {
       proveedores,
       productos,
       facturas,
+      notas:
+        viewSales || allowed('finanzas')
+          ? await rows(
+              "select n.*,f.numero_control origen,(select json_agg(json_build_object('descripcion',l.descripcion_producto,'cantidad',d.cantidad,'base',d.base,'iva',d.iva)) from sd_devoluciones d join facturas_venta_detalles l on l.id=d.detalle_id where d.nota_id=n.id) detalles from notas_credito_venta n join facturas_venta f on f.id=n.factura_origen_id where n.empresa_id=$1 and f.almacen_id=$2 order by n.created_at desc",
+              e,
+              a,
+            )
+          : [],
+      lotes: allowed('inventario', 'compras')
+        ? await rows(
+            'select z.*,p.nombre from lotes z join productos p on p.id=z.producto_id where z.empresa_id=$1 and z.almacen_id=$2 order by fecha_vencimiento',
+            e,
+            a,
+          )
+        : [],
+      conceptos: allowed('compras') ? await conceptos(rows) : [],
       compras,
       kardex,
       asientos,
@@ -312,7 +333,9 @@ export async function operar(db, authId, input) {
   }
 
   check(
-    Object.hasOwn(modules, op) && allowed(modules[op]) && (admin || perms[modules[op]]?.crear === true),
+    Object.hasOwn(modules, op) &&
+      allowed(modules[op]) &&
+      (admin || perms[modules[op]]?.[op === 'nota' ? 'anular' : 'crear'] === true),
     'Operación sin permiso.',
     403,
   );
@@ -456,7 +479,14 @@ export async function operar(db, authId, input) {
       empresa_id: e,
       almacen_id: a,
       producto_id,
-      tipo_movimiento: op === 'producto' ? 'AJUSTE' : delta > 0 ? 'ENTRADA_COMPRA' : 'SALIDA_VENTA',
+      tipo_movimiento:
+        op === 'nota'
+          ? 'DEVOLUCION_VENTA'
+          : op === 'producto'
+            ? 'AJUSTE'
+            : delta > 0
+              ? 'ENTRADA_COMPRA'
+              : 'SALIDA_VENTA',
       cantidad,
       costo_unitario_usd: cost,
       costo_total_usd: round(cost * cantidad),
@@ -468,7 +498,27 @@ export async function operar(db, authId, input) {
       usuario_id: uid,
     });
   }
+  if (op === 'nota')
+    return devolver({
+      d,
+      e,
+      s,
+      a,
+      uid,
+      today,
+      one,
+      rows,
+      query,
+      insert,
+      finish,
+      stock,
+      asiento,
+      number,
+      check,
+      str,
+    });
   if (op === 'producto') {
+    check(!d.lotes || (d.tipo === 'BIEN' && !d.stock), 'Para usar lotes inicia en cero y registra una compra.');
     check(Object.hasOwn(fiscal, d.clase) && ['BIEN', 'SERVICIO'].includes(d.tipo));
     const qty = d.tipo === 'BIEN' ? number(d.stock) : 0,
       cost = number(d.costo);
@@ -477,6 +527,7 @@ export async function operar(db, authId, input) {
       codigo_interno: str(d.codigo, 30),
       nombre: str(d.nombre),
       tipo_producto: d.tipo,
+      maneja_lotes: !!d.lotes,
       precio_venta_usd: number(d.precio, 0.0001),
       costo_promedio_usd: cost,
       costo_compra_usd: cost,
@@ -587,7 +638,6 @@ export async function operar(db, authId, input) {
       p &&
         Object.hasOwn(fiscal, p.clasificacion_fiscal) &&
         ['BIEN', 'SERVICIO'].includes(p.tipo_producto) &&
-        !p.maneja_lotes &&
         !p.maneja_seriales,
       'Producto incompatible o inactivo.',
     );
@@ -596,7 +646,15 @@ export async function operar(db, authId, input) {
     check(compra || precioUnitarioUSD === p.precio_venta_usd, 'El precio cambió. Actualiza el catálogo.');
     const base = round(cantidad * precioUnitarioUSD);
     check(base > 0);
-    return { p, cantidad, precioUnitarioUSD, clasificacionFiscal: p.clasificacion_fiscal, base };
+    return {
+      lote: l.lote,
+      vence: l.vence,
+      p,
+      cantidad,
+      precioUnitarioUSD,
+      clasificacionFiscal: p.clasificacion_fiscal,
+      base,
+    };
   });
   const t = calcularTotalesVenta({
     lineas,
@@ -639,38 +697,37 @@ export async function operar(db, authId, input) {
   };
   let numero,
     id,
+    islr = 0,
     retenido = 0;
   if (compra) {
-    numero = str(d.numero, 40);
+    numero = str(d.numero, 30);
     id = await insert('facturas_compra', {
       ...common,
       proveedor_id: persona.id,
       numero_factura_proveedor: numero,
-      numero_control_proveedor: str(d.control, 40),
+      numero_control_proveedor: str(d.control, 30),
       fecha_recepcion: today,
       usuario_registro_id: uid,
     });
-    if (empresa.esAgenteRetencionIVA && t.totalIVAUSD) {
-      const pct = empresa.porcentajeRetencionIVA;
-      check([75, 100].includes(pct), 'Revisa el porcentaje de retención.');
-      retenido = round((t.totalIVAUSD * pct) / 100);
-      const count = await one("select nextval('sd_retencion_numero') n");
-      await insert('comprobantes_retencion_iva', {
-        empresa_id: e,
-        factura_compra_id: id,
-        numero_comprobante: today.slice(0, 7).replace('-', '') + String(count.n).padStart(8, '0'),
-        periodo_fiscal: today.slice(0, 7),
-        quincena: Number(today.slice(-2)) <= 15 ? 1 : 2,
-        fecha_comprobante: today,
-        porcentaje_retencion: pct,
-        total_iva_factura_ves: round(t.totalIVAUSD * tasa),
-        monto_iva_retenido_ves: round(retenido * tasa),
-        tasa_bcv_aplicada: tasa,
-      });
-    }
+    [retenido, islr] = await retener({
+      e,
+      id,
+      t,
+      d,
+      persona,
+      fecha,
+      today,
+      tasa,
+      numero,
+      one,
+      rows,
+      insert,
+      check,
+      empresa,
+    });
   } else {
     const serie = pos ? 'POS' : 'A',
-      medio_emision = pos ? 'MAQUINA_FISCAL' : empresa.medioEmisionPredeterminado;
+      medio_emision = 'DIGITAL';
     const counter = await query(
       `insert into series_fiscales(empresa_id,sucursal_id,tipo_documento,medio_emision,serie,correlativo_actual)
       values($1,$2,'FACTURA',$3,$4,1) on conflict(sucursal_id,tipo_documento,serie,medio_emision)
@@ -702,12 +759,12 @@ export async function operar(db, authId, input) {
   let costo = 0,
     servicios = 0;
   const bases = {};
-  for (const { p, cantidad, precioUnitarioUSD, clasificacionFiscal, base } of lineas) {
+  for (const { lote, vence, p, cantidad, precioUnitarioUSD, clasificacionFiscal, base } of lineas) {
     const pct = fiscal[clasificacionFiscal];
     const prev = bases[clasificacionFiscal] || 0;
     bases[clasificacionFiscal] = round(prev + base);
     const iva = round(round(bases[clasificacionFiscal] * (pct / 100)) - round(prev * (pct / 100)));
-    await insert(compra ? 'facturas_compra_detalles' : 'facturas_venta_detalles', {
+    const detalle = await insert(compra ? 'facturas_compra_detalles' : 'facturas_venta_detalles', {
       factura_id: id,
       producto_id: p.id,
       cantidad,
@@ -738,6 +795,35 @@ export async function operar(db, authId, input) {
       );
     }
     costo = round(costo + round(p.costo_promedio_usd * cantidad));
+    if (p.maneja_lotes && compra) {
+      check(/^\d{4}-\d\d-\d\d$/.test(vence) && vence >= today, 'Revisa el vencimiento del lote.');
+      const lot = await query(
+        'insert into lotes(empresa_id,almacen_id,producto_id,numero_lote,fecha_vencimiento,cantidad_disponible) values($1,$2,$3,$4,$5,$6) on conflict(producto_id,almacen_id,numero_lote) do update set cantidad_disponible=lotes.cantidad_disponible+excluded.cantidad_disponible where lotes.fecha_vencimiento=excluded.fecha_vencimiento and lotes.empresa_id=$1 and lotes.activo returning id',
+        e,
+        a,
+        p.id,
+        str(lote, 50).toUpperCase(),
+        vence,
+        cantidad,
+      );
+      check(lot.length, 'El lote tiene otro vencimiento o está inactivo.');
+    } else if (p.maneja_lotes) {
+      let left = cantidad;
+      for (const l of await rows(
+        'select * from lotes where empresa_id=$1 and almacen_id=$2 and producto_id=$3 and activo and fecha_vencimiento>=$4 and cantidad_disponible>0 order by fecha_vencimiento,id for update',
+        e,
+        a,
+        p.id,
+        today,
+      )) {
+        const qty = Math.min(left, l.cantidad_disponible);
+        await query('update lotes set cantidad_disponible=cantidad_disponible-$1 where id=$2', qty, l.id);
+        await query('insert into sd_lote_venta values($1,$2,$3)', detalle, l.id, qty);
+        left = round(left - qty);
+        if (!left) break;
+      }
+      check(!left, 'Existencia insuficiente en lotes vigentes.');
+    }
     await stock(
       p.id,
       compra ? cantidad : -cantidad,
@@ -747,7 +833,7 @@ export async function operar(db, authId, input) {
     );
   }
   if (credito) {
-    const monto = round(t.totalUSD - retenido);
+    const monto = round(t.totalUSD - retenido - islr);
     await insert(compra ? 'cuentas_por_pagar' : 'cuentas_por_cobrar', {
       empresa_id: e,
       fecha_emision: fecha,
@@ -764,7 +850,7 @@ export async function operar(db, authId, input) {
     compra ? 'COMPRAS' : 'VENTAS',
     id,
     (compra ? 'Compra ' : 'Venta ') + numero + ' · ' + persona.razon_social,
-    { total: t.totalUSD, impuestos: t, medio, credito, costo, servicios, retenido },
+    { total: t.totalUSD, impuestos: t, medio, credito, costo, servicios, islr, retenido },
   );
   return finish(compra ? 'facturas_compra' : 'facturas_venta', id);
 }

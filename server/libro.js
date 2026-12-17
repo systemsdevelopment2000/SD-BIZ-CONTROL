@@ -8,6 +8,8 @@ const cuentas = {
   pagar: ['2.1.01.01.001', 'Cuentas por pagar', 'PASIVO'],
   iva: ['2.1.03.01.001', 'IVA débito fiscal general', 'PASIVO'],
   reducido: ['2.1.03.01.002', 'IVA débito fiscal reducido', 'PASIVO'],
+  favor: ['2.1.02.01.001', 'Saldos a favor de clientes', 'PASIVO'],
+  islr: ['2.1.03.02.002', 'ISLR por enterar', 'PASIVO'],
   retencion: ['2.1.03.02.001', 'Retención IVA por enterar', 'PASIVO'],
   igtf: ['2.1.03.03.001', 'IGTF por enterar', 'PASIVO'],
   general: ['4.1.01.01.001', 'Ventas generales', 'INGRESO'],
@@ -23,6 +25,7 @@ const cuentas = {
 export const round = (n) => Math.round((n + Number.EPSILON) * 10000) / 10000;
 export function partidas({
   tipo,
+  aplicado = 0,
   tasa,
   origen = tasa,
   medio,
@@ -31,6 +34,7 @@ export function partidas({
   impuestos: t,
   costo = 0,
   servicios = 0,
+  islr = 0,
   retenido = 0,
 }) {
   const cash = medio === 'DIVISA_EFECTIVO' ? 'caja' : 'banco';
@@ -40,8 +44,11 @@ export function partidas({
     if (!Number.isSafeInteger(units)) throw Error('Importe fuera de rango');
     if (units) entries.push([key, units]);
   }
-  if (tipo === 'VENTAS') {
-    add(credito ? 'cobrar' : cash, total);
+  if (tipo === 'VENTAS' || tipo === 'DEVOLUCION') {
+    if (tipo === 'DEVOLUCION') {
+      add('cobrar', aplicado);
+      add('favor', total - aplicado);
+    } else add(credito ? 'cobrar' : cash, total);
     add('general', -t.baseImponibleGeneralUSD);
     add('reducida', -t.baseImponibleReducidaUSD);
     add('exento', -t.montoExentoUSD);
@@ -51,12 +58,14 @@ export function partidas({
     add('igtf', -t.montoIGTFUSD);
     add('costo', costo);
     add('inventario', -costo);
+    if (tipo === 'DEVOLUCION') for (const entry of entries) entry[1] *= -1;
   } else if (tipo === 'COMPRAS') {
     add('inventario', t.subtotalBrutoUSD - servicios);
     add('gasto', servicios);
     add('credito', t.totalIVAUSD);
+    add('islr', -islr);
     add('retencion', -retenido);
-    add(credito ? 'pagar' : cash, retenido - total);
+    add(credito ? 'pagar' : cash, retenido + islr - total);
   } else if (tipo === 'APERTURA') {
     add('inventario', total);
     add('apertura', -total);

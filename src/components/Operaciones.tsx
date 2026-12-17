@@ -4,6 +4,7 @@ import type { SessionData } from '../services/administration';
 import type { TabType } from './layout/Sidebar';
 import { calculateFiscalOperation } from '../services/fiscalEngine';
 
+const FiscalGT = React.lazy(() => import('./FiscalGT'));
 const button =
   'rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-600 disabled:opacity-50';
 const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900';
@@ -133,6 +134,7 @@ export function EmpresaForm({
         <Field name="almacen" label="Almacén" value="Principal" />
         <Field name="especial" label="Sujeto pasivo especial" type="checkbox" />
         <Field name="igtf" label="Agente de percepción IGTF" type="checkbox" />
+        <Field name="islr" label="Agente de retención ISLR" type="checkbox" />
         <Field name="retiene" label="Agente de retención IVA" type="checkbox" />
       </Form>
     </div>
@@ -204,6 +206,8 @@ function Table({ headers, rows, title }: { headers: string[]; rows: React.ReactN
 
 function CompraForm({ estado: x, guardar }: { estado: Estado; guardar: Guardar }) {
   const nuevo = () => ({
+    lote: '',
+    vence: '',
     productoId: x.productos[0]?.id || '',
     cantidad: 1,
     precioUnitarioUSD: x.productos[0]?.costoPromedioUSD || 0,
@@ -255,6 +259,16 @@ function CompraForm({ estado: x, guardar }: { estado: Estado; guardar: Guardar }
           ]}
         />
         <Field name="medio" label="Medio para contado" options={medios} />
+        <Field
+          name="concepto"
+          optional
+          label="ISLR · concepto y sujeto"
+          options={[
+            ['', 'Sin retención ISLR'],
+            ...x.conceptos.map((c) => [c.id, c.id + ' · ' + c.nombre + ' (' + c.porcentaje + '%)']),
+          ]}
+        />
+        <Field name="art5" type="checkbox" label="IVA · supuesto del artículo 5" />
         {items.map((item, i) => (
           <div key={i} className="col-span-full grid gap-2 sm:grid-cols-4">
             <label>
@@ -265,6 +279,8 @@ function CompraForm({ estado: x, guardar }: { estado: Estado; guardar: Guardar }
                 onChange={(ev) =>
                   change(i, {
                     productoId: ev.target.value,
+                    lote: '',
+                    vence: '',
                     precioUnitarioUSD: x.productos.find((p) => p.id === ev.target.value)!.costoPromedioUSD,
                   })
                 }
@@ -290,6 +306,31 @@ function CompraForm({ estado: x, guardar }: { estado: Estado; guardar: Guardar }
                 />
               </label>
             ))}
+            {x.productos.find((p) => p.id === item.productoId)?.manejaLotes && (
+              <>
+                <label>
+                  Lote
+                  <input
+                    className={control}
+                    required
+                    maxLength={50}
+                    value={item.lote}
+                    onChange={(e) => change(i, { lote: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Vencimiento
+                  <input
+                    type="date"
+                    className={control}
+                    min={x.fecha}
+                    required
+                    value={item.vence}
+                    onChange={(e) => change(i, { vence: e.target.value })}
+                  />
+                </label>
+              </>
+            )}
             <button
               type="button"
               disabled={items.length === 1}
@@ -323,9 +364,12 @@ export function Operaciones({
   const can = (module: string) =>
     x.sede.acceso === 'TOTAL' && (account.admin || account.permissions[module]?.crear === true);
   const isClient = tab === 'clients';
-  const ventas = x.facturas.filter((f) => f.estado !== 'ANULADA_POR_NC');
+  const ventas = x.facturas;
   const summary = [
-    ['Ventas', ventas.reduce((a, f) => a + f.totalFacturaUSD, 0)],
+    [
+      'Ventas',
+      ventas.reduce((a, f) => a + f.totalFacturaUSD, 0) - x.notas.reduce((a, n) => a + n.total_nota_usd, 0),
+    ],
     ['Compras', x.compras.reduce((a, f) => a + f.totalFacturaUSD, 0)],
     ['Por cobrar', x.cuentas.filter((c) => c.tipo === 'cobro').reduce((a, c) => a + c.saldo, 0)],
     ['Por pagar', x.cuentas.filter((c) => c.tipo === 'pago').reduce((a, c) => a + c.saldo, 0)],
@@ -381,7 +425,9 @@ export function Operaciones({
         'Total USD',
         'Total VES',
         'Retención IVA VES',
-        'Comprobante',
+        'Comprobante IVA',
+        'ISLR VES',
+        'Comprobante ISLR',
         'Estado',
       ]}
       rows={x.compras.map((f) => [
@@ -395,6 +441,8 @@ export function Operaciones({
         f.totalFacturaVES,
         f.retenido || 0,
         f.numeroComprobante || '',
+        f.retenidoISLR || 0,
+        f.comprobanteISLR || '',
         f.estado,
       ])}
     />
@@ -474,6 +522,48 @@ export function Operaciones({
           {display('compras', 'libros', 'retenciones', 'reportes') && purchaseBook}
         </>
       )}
+      {tab === 'sales' && x.facturas.length > 0 && (
+        <Digital
+          key={x.sede.id}
+          x={x}
+          guardar={guardar}
+          permitir={account.admin || account.permissions.ventas?.anular === true}
+        />
+      )}
+      {['reports', 'dashboard', 'fiscal', 'finance', 'sales'].includes(tab) && x.notas.length > 0 && (
+        <Table
+          title="Notas de crédito"
+          headers={['Fecha', 'Nota', 'Factura', 'Motivo', 'IVA USD', 'IGTF USD', 'Total USD', 'A favor USD']}
+          rows={x.notas.map((n) => [
+            n.fecha_emision,
+            n.numero_nota,
+            n.origen,
+            n.motivo,
+            n.monto_iva_usd,
+            n.monto_igtf_usd,
+            n.total_nota_usd,
+            n.credito_cliente_usd,
+          ])}
+        />
+      )}
+      {tab === 'inventory' && (
+        <Table
+          title="Lotes por vencimiento"
+          headers={['Artículo', 'Lote', 'Vence', 'Cantidad', 'Estado']}
+          rows={x.lotes.map((l) => [
+            l.nombre,
+            l.numero_lote,
+            l.fecha_vencimiento,
+            l.cantidad_disponible,
+            l.fecha_vencimiento < x.fecha ? 'Vencido' : 'Vigente',
+          ])}
+        />
+      )}
+      {tab === 'fiscal' && account.admin && (
+        <React.Suspense fallback="Cargando retenciones…">
+          <FiscalGT key={x.sede.id} x={x} account={account} />
+        </React.Suspense>
+      )}
       {tab === 'fiscal' && (
         <>
           {display('libros') && saleBook}
@@ -543,6 +633,7 @@ export function Operaciones({
             />
             <Field name="precio" label="Precio USD" type="number" />
             <Field name="costo" label="Costo USD" type="number" value={0} />
+            <Field name="lotes" type="checkbox" label="Control por lote (iniciar en cero)" />
             <Field name="stock" label="Existencia inicial de bienes" type="number" value={0} />
             <Field name="minimo" label="Stock mínimo" type="number" value={0} />
           </Form>
@@ -606,5 +697,77 @@ export function Operaciones({
         </section>
       )}
     </div>
+  );
+}
+function Digital({ x, guardar, permitir }: { x: Estado; guardar: Guardar; permitir: boolean }) {
+  const [id, setId] = useState('');
+  const f = x.facturas.find((f) => f.id === id) || x.facturas[0];
+  const notas = x.notas.filter((n) => n.factura_origen_id === f.id);
+  async function pdf(n?: Estado['notas'][number]) {
+    const { documentoDigital } = await import('../services/documentoDigital');
+    const doc = documentoDigital(x.sede.empresa, f, n);
+    doc.save((n?.numero_nota || f.numeroControl) + '.pdf');
+  }
+  return (
+    <details className={panel}>
+      <summary className="cursor-pointer font-bold">Facturas digitales y notas de crédito</summary>
+      <select
+        aria-label="Factura de origen"
+        className={control}
+        value={f.id}
+        onChange={(e) => setId(e.target.value)}
+      >
+        {x.facturas.map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.numeroControl} · {v.cliente.razonSocial} · {usd(v.totalFacturaUSD)}
+          </option>
+        ))}
+      </select>
+      <div className="my-3 flex flex-wrap gap-2">
+        <button className={button} onClick={() => pdf()}>
+          Factura PDF
+        </button>
+        {notas.map((n) => (
+          <button key={n.id} className={button} onClick={() => pdf(n)}>
+            {n.numero_nota} · PDF
+          </button>
+        ))}
+      </div>
+      {permitir && f.estado !== 'ANULADA_POR_NC' && (
+        <Form
+          key={f.id + notas.length}
+          op="nota"
+          title="Emitir nota de crédito"
+          guardar={(op, data) => {
+            const { motivo, ...cantidades } = data as Record<string, unknown>;
+            return guardar(op, { facturaId: f.id, motivo, cantidades });
+          }}
+        >
+          <p className="col-span-full">
+            Indica las cantidades a devolver. Se descontarán de la deuda y el excedente quedará a favor del
+            cliente.
+          </p>
+          {f.detalles.map(
+            (l) =>
+              l.id && (
+                <label key={l.id}>
+                  {l.descripcion} {l.lotes} · máximo {Number((l.cantidad - (l.devuelto || 0)).toFixed(4))}
+                  <input
+                    name={l.id}
+                    className={control}
+                    type="number"
+                    required
+                    step="0.0001"
+                    min={0}
+                    max={(l.cantidad - (l.devuelto || 0)).toFixed(4)}
+                    defaultValue={0}
+                  />
+                </label>
+              ),
+          )}
+          <Field name="motivo" label="Motivo de la devolución" />
+        </Form>
+      )}
+    </details>
   );
 }

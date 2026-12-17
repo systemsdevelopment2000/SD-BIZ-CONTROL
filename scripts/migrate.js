@@ -15,7 +15,14 @@ try {
     'respaldo-manual',
     'operaciones',
     'rol-api',
+    'gt-1.0.0',
+    'ampliacion',
   ]) {
+    if (
+      file === 'gt-1.0.0' &&
+      (await db.query("select to_regclass('public.sd_fiscal_config') as tabla")).rows[0].tabla
+    )
+      continue;
     const sql = await readFile(new URL('../database/' + file + '.sql', import.meta.url), 'utf8');
     await db.query(sql.replace(/^begin;\s*/i, '').replace(/commit;\s*$/i, ''));
     console.log(file, 'OK');
@@ -38,7 +45,15 @@ try {
   console.log(apply ? 'Migración aplicada' : 'Simulación revertida');
 } catch (err) {
   await db.query('rollback').catch(() => {});
-  console.error('Falló la migración', err.code, err.table, err.column, err.constraint);
+  console.error(
+    'Falló la migración',
+    err.code,
+    err.table,
+    err.column,
+    err.constraint,
+    err.position,
+    err.message.slice(0, 110),
+  );
   process.exitCode = 1;
 } finally {
   await db.end();

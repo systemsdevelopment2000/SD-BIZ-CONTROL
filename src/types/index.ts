@@ -139,6 +139,7 @@ export interface Proveedor {
 }
 
 export interface Producto {
+  manejaLotes?:boolean;
   id: string;
   empresaId: string;
   codigoInterno: string;
@@ -178,6 +179,7 @@ export interface MovimientoKardex {
 }
 
 export interface DetalleVenta {
+  id?:string;devuelto?:number;lotes?:string;
   productoId: string;
   codigo: string;
   descripcion: string;

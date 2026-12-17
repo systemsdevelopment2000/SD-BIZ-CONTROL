@@ -132,7 +132,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
       serie: 'POS',
       numeroFactura: nextTicket,
       numeroControl: `00-POS-${Date.now().toString().slice(-6)}`,
-      medioEmision: 'MAQUINA_FISCAL',
+      medioEmision: 'DIGITAL',
       fechaEmision: new Date().toISOString().split('T')[0],
       horaEmision: new Date().toLocaleTimeString(),
       condicionPago: 'CONTADO',
@@ -494,7 +494,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
               ¡Venta Finalizada con Éxito!
             </h4>
             <p className="text-xs text-slate-500 dark:text-sd-silver">
-              {empresa.razonSocial} · {empresa.rif} · {ticketEmitido.fechaEmision} · Comprobante Ticket N° {ticketEmitido.numeroFactura}.
+              {empresa.razonSocial} · {empresa.rif} · {ticketEmitido.fechaEmision} · Factura digital N° {ticketEmitido.numeroFactura}.
             </p>
             <div className="bg-slate-50 dark:bg-sd-charcoal/50 p-3 rounded-xl text-xs font-mono text-left space-y-1">
               {ticketEmitido.detalles.map((d,i)=><div key={i}>{d.cantidad} × {d.descripcion} · USD {d.subtotalBrutoUSD.toFixed(2)}</div>)}
@@ -502,6 +502,8 @@ export const PosScreen: React.FC<PosScreenProps> = ({
               <div>Bs: {ticketEmitido.totalFacturaVES.toLocaleString('es-VE', { minimumFractionDigits: 2 })}</div>
               <div>Cliente: {ticketEmitido.cliente.razonSocial}</div>
             </div>
+            <button
+              onClick={async()=>{const {documentoDigital}=await import('../../services/documentoDigital');documentoDigital(empresa,ticketEmitido).save(ticketEmitido.numeroControl+'.pdf')}} className="print:hidden font-bold">Descargar factura PDF</button>
             <button
               onClick={() => window.print()} className="print:hidden font-bold">Imprimir comprobante</button>
             <button
