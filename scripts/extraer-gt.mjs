@@ -60,3 +60,16 @@ await get(
     )
     .join(' union all '),
 );
+
+await get(
+  'actividades',
+  'select codigo,descripcion,tipo,activa from public.actividades_economicas order by codigo',
+);
+await get(
+  'tesoreria',
+  "select proname n,pg_get_functiondef(oid) def from pg_proc where pronamespace='public'::regnamespace and proname like 'tesoreria_%reintegro_retencion' order by proname",
+);
+await get(
+  'realtime',
+  "select tablename from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename like 'retenc%' order by tablename",
+);

@@ -45,6 +45,9 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
       'rol-api',
       ...(i === 0 ? ['gt-1.0.0'] : []),
       'ampliacion',
+      'fiscal-sd',
+      'gt-1.1.0',
+      'fiscal-enlaces',
     ]) {
       const sql = await readFile('database/' + name + '.sql', 'utf8');
       try {
@@ -198,6 +201,19 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
     React.createElement(FiscalGT, { x: final, account: { profile: { usuario: 'admin' } } }),
   );
   assert.match(html, /Configuración fiscal/);
+  const { conectar } = await vite.ssrLoadModule('/src/services/gtAdapter.js');
+  conectar(
+    final,
+    { profile: { id: auth, email: 'prueba@example.org', nombre_completo: 'Prueba' }, admin: true },
+    call,
+    { ver: true },
+    () => {},
+  );
+  for (const name of ['RetencionesPage', 'RetencionesMovilView']) {
+    const module = await vite.ssrLoadModule('/packages/fiscal-gt/1.1.0/modules/retenciones/' + name + '.js');
+    const vista = renderToStaticMarkup(React.createElement(module[name]));
+    assert.match(vista, /Retenciones|Factura|Buzón/i);
+  }
   const { Operaciones } = await vite.ssrLoadModule('/src/components/Operaciones.tsx');
   for (const tab of [
     'sales',
@@ -359,11 +375,95 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
     JSON.stringify([{ tipo: 'IVA', monto: 12, base: 100, porcentaje: 75, iva_monto: 16, fecha }]),
     fecha.slice(0, 7).replace('-', ''),
   ]);
-  const { aRetencion } = await vite.ssrLoadModule(
-    '/packages/fiscal-gt/1.0.0/modules/libroFiscal/retencionesFiscal.repository.js',
+  assert.equal((await q("select count(*)::int n from pg_policies where policyname ~ '^gt_[0-9]+'"))[0].n, 118);
+  const [metadatos] = await q(
+    "select (select count(*)::int from pg_proc where pronamespace='public'::regnamespace and proname like 'retenc%') rutinas, (select count(*)::int from pg_trigger where not tgisinternal and tgname like 'trg_retenc%') disparadores",
   );
-  const { armarTxtIva } = await import('../packages/fiscal-gt/1.0.0/modules/retenciones/txtSeniatIva.js');
-  const { armarXmlIslr } = await import('../packages/fiscal-gt/1.0.0/modules/retenciones/xmlSeniatIslr.js');
+  assert.equal(metadatos.rutinas, 89);
+  assert.equal(metadatos.disparadores, 72);
+  const [inbox] = await q(
+    "insert into retencion_facturas_externas(id,empresa_id,empresa_nombre,proveedor_nombre,factura_numero,monto_total,monto_bs) values('ext-101',$1,'Otra','Proveedor','101',100,100) returning *",
+    [sede.empresaId],
+  );
+  assert.equal(inbox.empresa_nombre, company.razonSocial);
+  assert.equal(inbox.created_by_name, 'Prueba');
+  await assert.rejects(
+    q(
+      "insert into retencion_facturas_externas(id,empresa_id,empresa_nombre,proveedor_nombre,estatus) values('ext-102',$1,'Otra','Prueba','retenida')",
+      [sede.empresaId],
+    ),
+    /RET_BUZON_ESTATUS/,
+  );
+  const [reint] = await q('select retencion_reintegro_guardar($1::jsonb) item', [
+    JSON.stringify({
+      empresa_id: sede.empresaId,
+      documento_id: registro[0].r.factura.id,
+      clave_origen: 'prueba',
+      datos: {},
+      monto: 12,
+      moneda: 'USD',
+      monto_bs: 1117.9,
+      monto_usd: 12,
+    }),
+  ]);
+  const [caja] = await q("select * from sd_gt_cajas where empresa_id=$1 and moneda='USD'", [sede.empresaId]);
+  const cobrar = () =>
+    q("select tesoreria_cobrar_reintegro_retencion($1,$2,'general','DEP-02','soporte.pdf',12,'USD',$3) id", [
+      reint.item.id,
+      caja.id,
+      fecha,
+    ]);
+  const [cobrado] = await cobrar();
+  assert.equal((await cobrar())[0].id, cobrado.id);
+  assert.equal((await q('select * from movimientos_caja where caja_id=$1', [caja.id])).length, 1);
+  await q('select retencion_periodos_generar($1)', [Number(fecha.slice(0, 4))]);
+  assert.ok((await q('select * from retencion_periodos')).length);
+  const [periodo] = await q(
+    "select (retencion_periodo_de(tipo,comprobante_periodo,quincena,factura_fecha)).id pid from retenciones where tipo='IVA' and factura_nro='L1'",
+  );
+  assert.ok(periodo.pid);
+  assert.ok((await q('select retencion_periodo_declarar($1) n', [periodo.pid]))[0].n > 0);
+  await q("select retencion_periodo_reabrir($1,'Revisión de prueba')", [periodo.pid]);
+  assert.ok((await q('select * from sd_gt_ordenes')).length);
+  for (const v of [
+    'sd_gt_usuarios',
+    'sd_gt_proveedores',
+    'sd_gt_compras',
+    'sd_gt_servicios',
+    'retencion_facturas_resumen',
+    'retencion_contraparte_estado',
+    'retencion_documentos_por_origen',
+    'origen_facturas_adjuntos_estado',
+    'origenes_sin_factura',
+  ])
+    await q('select * from ' + v + ' limit 1');
+  await db.exec('reset role');
+  await assert.rejects(q('delete from facturas_compra where id=$1', [compra.id]), /RET_ORIGEN_CON_DOCUMENTO/);
+  const setPerfil = async (config) => {
+    await db.exec('reset role');
+    await q("update roles_permisos set permisos=$1 where rol_id=(select id from roles where clave='almacen')", [
+      JSON.stringify(config),
+    ]);
+    await db.exec('set role authenticated');
+    await q("select set_config('test.uid',$1,false)", [other]);
+  };
+  await setPerfil({ retenciones: { ver: true, crear: true, editar: true }, almacenes: { [almacenId]: 'TOTAL' } });
+  assert.deepEqual(await q('select * from retenciones'), []);
+  await setPerfil({ retenciones: { ver: true }, almacenes: { [almacenId]: 'LECTURA', [second.id]: 'LECTURA' } });
+  assert.ok((await q('select * from retenciones')).length);
+  assert.deepEqual(await q("update retencion_facturas_externas set estatus='en_revision' returning id"), []);
+  await setPerfil({
+    retenciones: { ver: true, crear: true, editar: true },
+    almacenes: { [almacenId]: 'TOTAL', [second.id]: 'TOTAL' },
+  });
+  assert.equal((await q("update retencion_facturas_externas set estatus='en_revision' returning id")).length, 1);
+  await assert.rejects(cobrar(), /Tesorería/);
+  await q("select set_config('test.uid',$1,false)", [auth]);
+  const { aRetencion } = await vite.ssrLoadModule(
+    '/packages/fiscal-gt/1.1.0/modules/libroFiscal/retencionesFiscal.repository.js',
+  );
+  const { armarTxtIva } = await import('../packages/fiscal-gt/1.1.0/modules/retenciones/txtSeniatIva.js');
+  const { armarXmlIslr } = await import('../packages/fiscal-gt/1.1.0/modules/retenciones/xmlSeniatIslr.js');
   const filas = (await q("select row_to_json(r) as fila from retenciones r where factura_nro='L1'")).map((x) =>
     aRetencion(x.fila),
   );

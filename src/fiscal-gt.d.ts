@@ -1,5 +1,4 @@
-declare module '*1.0.0/modules/libroFiscal/LibroFiscal.js';
-declare module '*1.0.0/modules/libroFiscal/PeriodosRetencion.js'
-declare module '*1.0.0/modules/libroFiscal/AuditoriaRetenciones.js'
-declare module '*1.0.0/modules/retenciones/ReportesView.js'
-declare module '*1.0.0/shared/ui/Toast.js'
+declare module '*1.1.0/modules/retenciones/RetencionesPage.js';
+declare module '*1.1.0/modules/retenciones/RetencionesMovilView.js';
+declare module '*1.1.0/shared/ui/Modal.js';
+declare module '*1.1.0/shared/ui/Toast.js';

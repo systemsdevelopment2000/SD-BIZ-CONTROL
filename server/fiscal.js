@@ -1,10 +1,10 @@
-import { conceptosDeFilaGt } from '../packages/fiscal-gt/1.0.0/conceptos.js';
+import { conceptosDeFilaGt } from '../packages/fiscal-gt/1.1.0/conceptos.js';
 import {
   enBolivares,
   calcularRetencionIva,
   calcularRetencionIslr,
   CONFIG_RETENCION_DEFECTO,
-} from '../packages/fiscal-gt/1.0.0/modules/libroFiscal/retencionesCalculo.js';
+} from '../packages/fiscal-gt/1.1.0/modules/libroFiscal/retencionesCalculo.js';
 import { round } from './libro.js';
 export async function conceptos(rows) {
   return (await rows('select * from retenciones_conceptos where activo order by orden,codigo'))
@@ -58,6 +58,7 @@ export async function retener({
   );
   const b = calcularRetencionIslr({ montoPago: t.subtotalBrutoUSD, concepto, moneda: 'USD', tasa }, cfg);
   const doc = {
+    orden_id: id,
     empresa_id: e,
     rol: 'practicada',
     proveedor_id: persona.id,

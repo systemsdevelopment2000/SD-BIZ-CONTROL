@@ -3,7 +3,7 @@
 | Módulo | Fuente | Contrato y versión adoptada | Consumidores |
 | --- | --- | --- | --- |
 | Totales de venta | `packages/totales-venta` | [Contrato público](../packages/totales-venta/README.md), [cambios](../packages/totales-venta/CHANGELOG.md), `0.1.0` fijada en el lockfile de SD-BIZ | Facturación y POS de SD-BIZ, a través de `src/services/fiscalEngine.ts`, y el servidor en `server/operaciones.js` para recalcular ventas y compras sin percepción en compras. MGG y GT siguen como referencias sin adopción. |
-| Retenciones GT | Golden-Touch-1127-CA, revisión 268822096d64985ca2b4f2641d977f408e4d1e66 | Adaptación 1.0.0 en packages/fiscal-gt, esquema database/gt-1.0.0.sql, huellas SHA-256 en manifest.json | Libro, configuración, períodos, auditoría, reportes y compras de SD-BIZ. GT permanece independiente. |
+| Retenciones GT | Golden-Touch-1127-CA, revisión 268822096d64985ca2b4f2641d977f408e4d1e66 | [Contrato fiscal 1.1.0](fiscal-gt.md), distribución en packages/fiscal-gt con huellas de fuentes, módulos y migraciones | Escritorio, móvil, compras y tesorería de SD-BIZ. GT sigue siendo la referencia de solo lectura. |
 
 Sistemas es responsable de la política fiscal y del contrato. El equipo de SD-BIZ conserva el adaptador, la interfaz, la emisión y sus datos. El núcleo recibe valores explícitos, devuelve importes y compila sin dependencias de la aplicación. RIF, ISLR, persistencia, permisos, acceso e identidad de producto quedan fuera del paquete.
 

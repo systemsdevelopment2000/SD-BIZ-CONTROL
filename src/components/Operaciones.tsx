@@ -559,9 +559,9 @@ export function Operaciones({
           ])}
         />
       )}
-      {tab === 'fiscal' && account.admin && (
+      {tab === 'fiscal' && display('retenciones') && (
         <React.Suspense fallback="Cargando retenciones…">
-          <FiscalGT key={x.sede.id} x={x} account={account} />
+          <FiscalGT key={x.sede.id} x={x} account={account} guardar={guardar} />
         </React.Suspense>
       )}
       {tab === 'fiscal' && (

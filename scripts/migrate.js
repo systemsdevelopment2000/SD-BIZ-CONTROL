@@ -17,6 +17,9 @@ try {
     'rol-api',
     'gt-1.0.0',
     'ampliacion',
+    'fiscal-sd',
+    'gt-1.1.0',
+    'fiscal-enlaces',
   ]) {
     if (
       file === 'gt-1.0.0' &&

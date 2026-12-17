@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "imports": {
+    "#fiscal-producto": "./src/services/gtAdapter.js"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
