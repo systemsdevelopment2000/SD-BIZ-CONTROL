@@ -1,38 +1,45 @@
 import pg from 'pg';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const { Client } = pg;
-
-async function runMigration() {
-  const connectionString = process.env.DATABASE_URL;
-
-  if (!connectionString) {
-    console.log('ℹ️ Para ejecutar la migración directamente, define DATABASE_URL en tus variables de entorno.');
-    console.log('ℹ️ También puedes ejecutar database/schema.sql en el Supabase SQL Editor de tu proyecto.');
-    return;
+import { readFile } from 'node:fs/promises';
+import { connection } from '../server/postgres.js';
+const db = new pg.Client(connection());
+try {
+  await db.connect();
+  await db.query('begin');
+  await db.query("set local lock_timeout='8s'");
+  for (const file of [
+    'compatibilidad',
+    'schema',
+    'administracion',
+    'acceso',
+    'recuperacion-por-usuario',
+    'respaldo-manual',
+    'operaciones',
+    'rol-api',
+  ]) {
+    const sql = await readFile(new URL('../database/' + file + '.sql', import.meta.url), 'utf8');
+    await db.query(sql.replace(/^begin;\s*/i, '').replace(/commit;\s*$/i, ''));
+    console.log(file, 'OK');
   }
-
-  const client = new Client({
-    connectionString,
-    ssl: { rejectUnauthorized: false }
-  });
-
-  try {
-    await client.connect();
-    console.log('✅ Conectado a la base de datos PostgreSQL');
-    const schemaSql = fs.readFileSync(path.join(__dirname, '..', 'database', 'schema.sql'), 'utf-8');
-    await client.query(schemaSql);
-    console.log('✅ Esquema y tablas actualizados exitosamente!');
-  } catch (err) {
-    console.error('❌ Error en migración:', err.message);
-  } finally {
-    await client.end().catch(() => {});
-  }
+  const { rows } = await db.query("select tablename,rowsecurity from pg_tables where schemaname='public'");
+  console.log(
+    'Tablas públicas',
+    rows.length,
+    'sin RLS',
+    rows.filter((x) => !x.rowsecurity).map((x) => x.tablename),
+  );
+  const {
+    rows: [admin],
+  } = await db.query(
+    "select count(*) from usuarios u join roles r on r.id=u.rol_id where r.clave='admin' and u.activo",
+  );
+  console.log('Administradores activos', admin.count);
+  const apply = process.argv.includes('--apply');
+  await db.query(apply ? 'commit' : 'rollback');
+  console.log(apply ? 'Migración aplicada' : 'Simulación revertida');
+} catch (err) {
+  await db.query('rollback').catch(() => {});
+  console.error('Falló la migración', err.code, err.table, err.column, err.constraint);
+  process.exitCode = 1;
+} finally {
+  await db.end();
 }
-
-runMigration();

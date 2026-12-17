@@ -2,7 +2,7 @@
 
 | Módulo | Fuente | Contrato y versión adoptada | Consumidores |
 | --- | --- | --- | --- |
-| Totales de venta | `packages/totales-venta` | [Contrato público](../packages/totales-venta/README.md), [cambios](../packages/totales-venta/CHANGELOG.md), `0.1.0` fijada en el lockfile de SD-BIZ | Facturación y POS de SD-BIZ, a través de `src/services/fiscalEngine.ts`. MGG y GT siguen como referencias sin adopción. |
+| Totales de venta | `packages/totales-venta` | [Contrato público](../packages/totales-venta/README.md), [cambios](../packages/totales-venta/CHANGELOG.md), `0.1.0` fijada en el lockfile de SD-BIZ | Facturación y POS de SD-BIZ, a través de `src/services/fiscalEngine.ts`, y el servidor en `server/operaciones.js` para recalcular ventas y compras sin percepción en compras. MGG y GT siguen como referencias sin adopción. |
 
 Sistemas es responsable de la política fiscal y del contrato. El equipo de SD-BIZ conserva el adaptador, la interfaz, la emisión y sus datos. El núcleo recibe valores explícitos, devuelve importes y compila sin dependencias de la aplicación. RIF, ISLR, persistencia, permisos, acceso e identidad de producto quedan fuera del paquete.
 

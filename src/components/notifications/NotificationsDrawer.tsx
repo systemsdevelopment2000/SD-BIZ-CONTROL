@@ -24,17 +24,18 @@ export interface NotificacionItem {
 }
 
 interface NotificationsDrawerProps {
+  items?: NotificacionItem[];
   isOpen: boolean;
   onClose: () => void;
   preferences?: Record<string, boolean>;
 }
 
 export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
-  isOpen,
+  isOpen,items,
   onClose,
   preferences
 }) => {
-  const [notificaciones, setNotificaciones] = useState<NotificacionItem[]>([
+  const [notificaciones, setNotificaciones] = useState<NotificacionItem[]>(items??[
     {
       id: 'notif-1',
       tipo: 'FISCAL',

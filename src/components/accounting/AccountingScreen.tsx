@@ -23,17 +23,17 @@ export const AccountingScreen: React.FC<AccountingScreenProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'diario' | 'catalogo'>('diario');
 
-  const catalogoCuentas = [
-    { codigo: '1.1.01.01.001', nombre: 'Caja Principal Bolívares (VES)', tipo: 'ACTIVO', nivel: 5, saldoVES: 45000.00 },
-    { codigo: '1.1.01.02.001', nombre: 'Caja Divisas Dólares (USD)', tipo: 'ACTIVO', nivel: 5, saldoVES: 543850.00 },
-    { codigo: '1.1.02.01.001', nombre: 'Cuentas por Cobrar Comerciales Nacionales', tipo: 'ACTIVO', nivel: 5, saldoVES: 179470.50 },
-    { codigo: '1.1.03.01.001', nombre: 'Inventario de Mercancías para la Venta', tipo: 'ACTIVO', nivel: 5, saldoVES: 843500.00 },
-    { codigo: '2.1.01.01.001', nombre: 'Cuentas por Pagar Comerciales Proveedores', tipo: 'PASIVO', nivel: 5, saldoVES: 252890.25 },
-    { codigo: '2.1.03.01.001', nombre: 'Débito Fiscal IVA por Enterar (16%)', tipo: 'PASIVO', nivel: 5, saldoVES: 12469.25 },
-    { codigo: '2.1.03.02.001', nombre: 'Retenciones de IVA Acumuladas por Enterar', tipo: 'PASIVO', nivel: 5, saldoVES: 8118.00 },
-    { codigo: '4.1.01.01.001', nombre: 'Ventas de Mercancías Gravadas 16%', tipo: 'INGRESO', nivel: 5, saldoVES: 2624430.75 },
-    { codigo: '5.1.01.01.001', nombre: 'Costo de Ventas de Mercancías', tipo: 'COSTO', nivel: 5, saldoVES: 1555411.00 }
-  ];
+  const cuentas=new Map<string,{codigo:string;nombre:string;tipo:string;saldoVES:number;saldoUSD:number}>();
+  for(const l of asientos.flatMap(a=>a.lineas)){
+    const tipo=['','ACTIVO','PASIVO','PATRIMONIO','INGRESO','COSTO','GASTO'][Number(l.cuentaCodigo[0])]||'';
+    const c=cuentas.get(l.cuentaCodigo)??{codigo:l.cuentaCodigo,nombre:l.cuentaNombre,tipo,saldoVES:0,saldoUSD:0};
+    const signo=['PASIVO','PATRIMONIO','INGRESO'].includes(tipo)?-1:1;
+    c.saldoVES+=signo*(l.debeVES-l.haberVES);
+    c.saldoUSD+=signo*(l.debeUSD-l.haberUSD);
+    cuentas.set(c.codigo,c);
+  }
+  const catalogoCuentas=Array.from(cuentas.values()).sort((a,b)=>a.codigo.localeCompare(b.codigo));
+  const cuadrados=asientos.filter(a=>Math.abs(a.lineas.reduce((v,l)=>v+l.debeUSD-l.haberUSD,0))<0.00005&&Math.abs(a.lineas.reduce((v,l)=>v+l.debeVES-l.haberVES,0))<0.00005).length;
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto">
@@ -59,7 +59,7 @@ export const AccountingScreen: React.FC<AccountingScreenProps> = ({
         <div className="p-3 rounded-xl bg-sd-charcoal/60 border border-sd-metallic/40 text-right text-xs">
           <span className="text-sd-silver block">Asientos Balanceados:</span>
           <span className="font-bold text-emerald-400 flex items-center justify-end">
-            <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> 100% Cuadrados (Debe = Haber)
+            <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> {cuadrados} de {asientos.length}
           </span>
         </div>
       </div>
@@ -151,7 +151,7 @@ export const AccountingScreen: React.FC<AccountingScreenProps> = ({
                   <tfoot className="bg-slate-50 dark:bg-sd-charcoal/50 font-black text-slate-900 dark:text-white border-t border-slate-200 dark:border-sd-charcoal">
                     <tr>
                       <td colSpan={2} className="py-2.5 px-4 font-sans uppercase text-[11px]">
-                        Totales Balanceados (Partida Doble):
+                        Totales del asiento
                       </td>
                       <td className="py-2.5 px-4 text-right">${ast.totalDebeUSD.toFixed(2)}</td>
                       <td className="py-2.5 px-4 text-right">${ast.totalHaberUSD.toFixed(2)}</td>
@@ -192,7 +192,7 @@ export const AccountingScreen: React.FC<AccountingScreenProps> = ({
                       Bs. {cta.saldoVES.toLocaleString('es-VE', { minimumFractionDigits: 2 })}
                     </td>
                     <td className="py-3 px-4 text-right text-sd-cyan font-bold">
-                      ${(cta.saldoVES / tasaBCV.tasa).toFixed(2)}
+                      ${cta.saldoUSD.toFixed(2)}
                     </td>
                   </tr>
                 ))}

@@ -32,3 +32,5 @@ dist-ssr
 
 # Copia temporal de comprobación de versiones
 /.sd-totales-version-*/
+
+.vercel/

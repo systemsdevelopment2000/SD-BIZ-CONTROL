@@ -23,3 +23,10 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(107, 114, 128, 0.6);
 }
+
+@media print {
+  body:has(#ticket-pos) * { visibility: hidden; }
+  #ticket-pos, #ticket-pos * { visibility: visible !important; color: black !important; background: white !important; }
+  #ticket-pos { position: absolute; left: 0; top: 0; }
+  #ticket-pos button { display: none; }
+}

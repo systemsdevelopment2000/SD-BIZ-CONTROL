@@ -1,3 +1,4 @@
+import { operaciones, disponible } from '../server/postgres.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { checkAnswers, findLoginProfile, hashAnswer, internalAuthIdentifier, normalizeUsername, validAnswers, validPassword } from '../server/acceso.js';
@@ -13,6 +14,12 @@ function invalid(message, status = 400) {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
+  if (req.method==='GET' && req.query?.health==='1') {
+    const ok=Boolean((process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL) &&
+      (process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY) &&
+      (process.env.VITE_SUPABASE_ANON_KEY||process.env.SUPABASE_ANON_KEY)) && await disponible();
+    return res.status(ok?200:503).json({ok});
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido.' });
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
@@ -70,6 +77,11 @@ export default async function handler(req, res) {
       return res.json({ profile, admin: false, permissions: {}, mustChangePassword: true });
     }
 
+    if (action === 'erp') {
+      if (new URL(url).origin!=='https://rdyplxiwuodgsxziauzd.supabase.co' && !/^http:\/\/(localhost|127\.0\.0\.1):/.test(url)) invalid('Revisa el entorno de SD-BIZ.',503);
+      return res.json(await operaciones(auth.data.user.id,input));
+    }
+
     if (action === 'saveSecurityQuestions') {
       if (!validAnswers(input.answers)) invalid('Escribe dos respuestas distintas de 16 a 120 caracteres.');
       if (typeof input.current !== 'string' || !input.current || input.current.length > 256) invalid('Confirma tu contraseña actual.');
@@ -94,7 +106,7 @@ export default async function handler(req, res) {
       const config = checked(await db.from('config').select('valor').eq('clave', 'empresa').maybeSingle());
       const role = profile.rol_id && checked(await db.from('roles_permisos').select('permisos').eq('rol_id', profile.rol_id).maybeSingle());
       return res.json({
-        profile, admin, company: config?.valor, permissions: role?.permisos || {},
+        profile, admin, company: admin ? config?.valor : undefined, permissions: role?.permisos || {},
         mustChangePassword: false,
         lastSignIn: auth.data.user.last_sign_in_at
       });
@@ -103,7 +115,7 @@ export default async function handler(req, res) {
     if (action === 'saveSettings') {
       const { nombre, telefono, preferencias, company } = input;
       if (typeof nombre !== 'string' || !nombre.trim()) invalid('Indica el nombre.');
-      if (company && !admin) invalid('Solo administración puede cambiar los datos de la empresa.', 403);
+      if (company) invalid('Actualiza la empresa desde su sede.', 400);
       checked(await db.rpc('sd_guardar_ajustes', {
         p_usuario: profile.id, p_nombre: nombre.trim(), p_telefono: telefono ?? null,
         p_preferencias: preferencias ?? {}, p_empresa: company ?? null
@@ -183,7 +195,9 @@ export default async function handler(req, res) {
     }
     return res.json({ ok: true });
   } catch (error) {
-    if (error.code === '23503') return res.status(409).json({ error: 'Hay usuarios asociados a este rol.' });
+    if (['42P01','42703'].includes(error.code)) return res.status(503).json({error:'Faltan migraciones de SD-BIZ.'});
+    if (['22P02','22001','22003','22007','22008','23502','23514'].includes(error.code)) return res.status(400).json({error:'Revisa los datos, fechas e importes.'});
+    if (error.code === '23503') return res.status(409).json({ error: 'Hay registros asociados o una referencia inválida.' });
     if (error.code === '23505') return res.status(409).json({ error: 'Ya existe un registro con esos datos.' });
     if (!error.httpStatus) console.error('Administración SD-BIZ', error.code || error.name);
     return res.status(error.httpStatus || 500).json({ error: error.httpStatus ? error.message : 'No se pudo completar la operación en Supabase.' });

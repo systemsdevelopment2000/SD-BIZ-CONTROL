@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/administracion.js": {
+      "includeFiles": "server/supabase-ca.crt"
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!api/).*)",

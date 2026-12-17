@@ -100,13 +100,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Tasa BCV Dólar */}
           <div className="flex items-center space-x-1.5 bg-[#091836] border border-cyan-500/30 px-2.5 py-1 rounded-xl text-xs" title="Tasa Oficial Banco Central de Venezuela">
             <span className="text-[10px] font-black uppercase text-cyan-400 tracking-wider">
-              USD BCV:
+              USD aplicado:
             </span>
             <span className="font-extrabold text-white font-mono">
-              Bs. {(tasasEnVivo ? tasasEnVivo.bcvUSD.promedio : tasaBCV.tasa).toFixed(2)}
+              {tasaBCV.tasa?'Bs. '+tasaBCV.tasa.toFixed(4):'Pendiente'}
             </span>
           </div>
 
+          {tasasEnVivo?.fuenteExterna&&<>
           {/* Tasa BCV Euro */}
           <div className="flex items-center space-x-1.5 bg-[#091836] border border-blue-500/30 px-2.5 py-1 rounded-xl text-xs" title="Euro Oficial Banco Central de Venezuela">
             <span className="text-[10px] font-black uppercase text-blue-400 tracking-wider">
@@ -127,6 +128,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
           </div>
 
+          </>}
           {onRefreshTasas && (
             <button
               onClick={onRefreshTasas}
@@ -145,9 +147,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           title="Notificaciones y Alertas"
         >
           <Bell className="w-4 h-4" />
-          <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-rose-500 text-white font-extrabold text-[9px] rounded-full flex items-center justify-center shadow-md animate-pulse">
-            3
-          </span>
+
         </button>
 
         {/* Centro de Ayuda */}

@@ -191,6 +191,10 @@ export interface DetalleVenta {
 }
 
 export interface FacturaVenta {
+  montoExoneradoUSD?: number;
+  medio?: string;
+  pagoUSD?: number;
+  pagoVES?: number;
   id: string;
   empresaId: string;
   sucursalId: string;

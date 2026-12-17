@@ -32,7 +32,7 @@ async function verifyVersion(expected) {
 }
 
 try {
-  for (const path of ['package.json', 'package-lock.json', 'tsconfig.json', 'src', 'tests', 'api', 'server', 'scripts', packagePath]) {
+  for (const path of ['package.json', 'package-lock.json', 'tsconfig.json', 'src', 'tests', 'api', 'database', 'server', 'scripts', packagePath]) {
     await cp(join(root, path), join(temporary, path), {
       recursive: true,
       filter: source => basename(source) !== 'dist' && basename(source) !== 'node_modules'

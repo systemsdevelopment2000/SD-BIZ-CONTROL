@@ -29,7 +29,7 @@ interface SettingsScreenProps {
   account: SessionData | null;
   onAccountChange: (account: SessionData) => void;
   tasaBCV: TasaBCV;
-  onUpdateEmpresa?: (empresa: Empresa) => void;
+  onUpdateEmpresa?: (empresa: Empresa) => void | Promise<void>;
   onOpenChangePassword?: () => void;
 }
 
@@ -63,7 +63,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
   // Parámetros Tributarios (SENIAT)
   const [esSujetoPasivoEspecial, setEsSujetoPasivoEspecial] = useState(empresa.esSujetoPasivoEspecial);
-  const [alicuotaIGTF, setAlicuotaIGTF] = useState(account?.company?.alicuotaIGTF ?? 3);
+  const alicuotaIGTF=3;
+  const [esAgentePercepcionIGTF,setPercibe]=useState(empresa.esAgentePercepcionIGTF);
+  const [esAgenteRetencionIVA,setRetiene]=useState(empresa.esAgenteRetencionIVA);
   const [porcentajeRetencionIVA, setPorcentajeRetencionIVA] = useState(account?.company?.porcentajeRetencionIVA ?? 75);
 
   // Formato de Impresión
@@ -93,15 +95,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setGuardadoExitoso(false);
     const company = {
       razonSocial, rif, domicilioFiscal: domicilio, telefono: telefonoEmpresa,
-      email: emailEmpresa, esSujetoPasivoEspecial, alicuotaIGTF, porcentajeRetencionIVA
+      email: emailEmpresa, esSujetoPasivoEspecial, esAgentePercepcionIGTF, esAgenteRetencionIVA, alicuotaIGTF, porcentajeRetencionIVA
     };
     try {
       await administration('saveSettings', {
         nombre: [nombre.trim(), apellido.trim()].filter(Boolean).join(' '),
-        telefono: telefonoPersonal, preferencias: { modoImpresora, notifModulos },
-        company: editCompany ? company : undefined
+        telefono: telefonoPersonal, preferencias: { modoImpresora, notifModulos }
       });
-      if (editCompany) onUpdateEmpresa?.({ ...empresa, ...company });
+      if (editCompany) await onUpdateEmpresa?.({ ...empresa, ...company });
       onAccountChange(await administration<SessionData>('settings'));
       setGuardadoExitoso(true);
     } catch (err) {
@@ -321,13 +322,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     step="0.1"
                     disabled={!account?.admin}
                   value={alicuotaIGTF}
-                    onChange={(e) => setAlicuotaIGTF(Number(e.target.value))}
+                    readOnly
                     className="w-full bg-[#040d1e] border border-cyan-500/30 rounded-xl px-3 py-2 text-white font-mono font-bold focus:border-cyan-400 outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Retención IVA (%)</label>
+                  <label className="block"><input type="checkbox" checked={esAgentePercepcionIGTF} onChange={ev=>setPercibe(ev.target.checked)}/> Agente de percepción IGTF</label>
+                    <label className="block"><input type="checkbox" checked={esAgenteRetencionIVA} onChange={ev=>setRetiene(ev.target.checked)}/> Agente de retención IVA</label>
+                    <label className="block text-slate-300 font-semibold mb-1">Retención IVA (%)</label>
                   <select
                     disabled={!account?.admin}
                   value={porcentajeRetencionIVA}

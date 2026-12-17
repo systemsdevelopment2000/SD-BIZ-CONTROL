@@ -25,13 +25,15 @@ interface InvoiceScreenProps {
   clientes: Cliente[];
   productos: Producto[];
   facturas: FacturaVenta[];
-  onEmitirFactura: (factura: FacturaVenta) => void;
+  onEmitirFactura: (factura: FacturaVenta) => void | Promise<FacturaVenta>;
+  sede?: {id:string;sucursalId:string;nombre:string};
+  puedeEmitir?: boolean;
   tasaBCV: TasaBCV;
 }
 
 export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
   advanced = true,
-  empresa,
+  empresa, sede, puedeEmitir=true,
   clientes,
   productos,
   facturas,
@@ -39,6 +41,8 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
   tasaBCV
 }) => {
   const [viewMode, setViewMode] = useState<'list' | 'simulator'>('list');
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedFacturaPreview, setSelectedFacturaPreview] = useState<FacturaVenta | null>(null);
@@ -55,10 +59,10 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
       cantidad: 1,
       precioUnitarioUSD: productos[0]?.precioVentaUSD || 0,
       clasificacionFiscal: productos[0]?.clasificacionFiscal || 'GRAVADO_GENERAL',
-      alicuotaIVA: productos[0]?.alicuotaIVAPorcentaje || 16,
+      alicuotaIVA: productos[0]?.alicuotaIVAPorcentaje ?? 16,
       subtotalBrutoUSD: productos[0]?.precioVentaUSD || 0,
-      montoIVAUSD: (productos[0]?.precioVentaUSD || 0) * 0.16,
-      subtotalNetoUSD: (productos[0]?.precioVentaUSD || 0) * 1.16
+      montoIVAUSD: (productos[0]?.precioVentaUSD || 0) * ((productos[0]?.alicuotaIVAPorcentaje??16)/100),
+      subtotalNetoUSD: (productos[0]?.precioVentaUSD || 0) * (1+(productos[0]?.alicuotaIVAPorcentaje??16)/100)
     }
   ]);
 
@@ -69,7 +73,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
     items,
     empresa,
     tasaBCV.tasa,
-    medioCobro,
+    condicionPago==='CREDITO'?'PAGO_MOVIL':medioCobro,
     medioCobro === 'DIVISA_EFECTIVO' ? 100 : 0
   );
 
@@ -126,15 +130,18 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
     setItems(updated);
   };
 
-  const handleEmitir = () => {
-    const nextNum = (facturas.length + 1045).toString().padStart(8, '0');
-    const nextControl = `00-${(facturas.length + 45231).toString().padStart(8, '0')}`;
+  const handleEmitir = async () => {
+    if(saving||!puedeEmitir||!clienteSeleccionado)return;
+    const nextNum = sede?"":(facturas.length + 1045).toString().padStart(8, '0');
+    const nextControl = sede?"":`00-${(facturas.length + 45231).toString().padStart(8, '0')}`;
 
     const nuevaFactura: FacturaVenta = {
       id: `fac-${Date.now()}`,
       empresaId: empresa.id,
-      sucursalId: 'suc-001',
-      almacenId: 'alm-001',
+      montoExoneradoUSD: fiscalCalc.montoExoneradoUSD,
+      medio: medioCobro,
+      sucursalId: sede?.sucursalId || '',
+      almacenId: sede?.id || '',
       clienteId: clienteSeleccionado.id,
       cliente: clienteSeleccionado,
       serie: 'A',
@@ -144,7 +151,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
       fechaEmision: new Date().toISOString().split('T')[0],
       horaEmision: new Date().toLocaleTimeString(),
       condicionPago,
-      fechaVencimiento: condicionPago === 'CREDITO' ? '2026-12-30' : new Date().toISOString().split('T')[0],
+      fechaVencimiento: condicionPago === 'CREDITO' ? new Date(Date.now()+(clienteSeleccionado.diasCredito||0)*86400000).toISOString().slice(0,10) : new Date().toISOString().split('T')[0],
       tasaBCVAplicada: tasaBCV.tasa,
       subtotalBrutoUSD: fiscalCalc.subtotalBrutoUSD,
       baseImponibleGeneralUSD: fiscalCalc.baseImponibleGeneralUSD,
@@ -161,12 +168,16 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
       detalles: items
     };
 
-    onEmitirFactura(nuevaFactura);
+    setSaving(true);setError('');
+    let saved:FacturaVenta;
+    try { saved=(await onEmitirFactura(nuevaFactura))||nuevaFactura; }
+    catch(e){setError((e as Error).message);return;}
+    finally{setSaving(false);}
     setIsModalOpen(false);
-    setSelectedFacturaPreview(nuevaFactura);
+    setSelectedFacturaPreview(saved);
   };
 
-  // Generador oficial de PDF legal venezolano
+  // Comprobante interno de la operación
   const exportPDF = (factura: FacturaVenta) => {
     const doc = new jsPDF();
     
@@ -231,38 +242,20 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
     });
 
     // Totales discriminados exigidos por SENIAT
-    const finalY = (doc as any).lastAutoTable.finalY + 8;
-    
-    doc.setFontSize(8);
-    doc.text(`Leyendas Fiscales SENIAT:`, 14, finalY);
-    doc.setFontSize(7);
-    doc.text(`- Emisión mediante ${factura.medioEmision} según Providencia SNAT/2011/00071 / SNAT/2026/00093.`, 14, finalY + 5);
-    doc.text(`- Tasa de cambio oficial del BCV correspondiente a la fecha de la transacción.`, 14, finalY + 9);
-    doc.text(`- Conserve este documento fiscal conforme a lo previsto en el Código Orgánico Tributario.`, 14, finalY + 13);
-
-    // Cuadro de Resumen Monetario
-    doc.roundedRect(125, finalY - 4, 75, 45, 2, 2);
-    doc.setFontSize(8);
-    doc.text(`Subtotal Gravado (16%):`, 130, finalY + 2);
-    doc.text(`$${factura.baseImponibleGeneralUSD.toFixed(2)}`, 195, finalY + 2, { align: 'right' });
-    
-    doc.text(`IVA Débito Fiscal (16%):`, 130, finalY + 7);
-    doc.text(`$${factura.montoIVAGeneralUSD.toFixed(2)}`, 195, finalY + 7, { align: 'right' });
-
-    if (factura.aplicaIGTF) {
-      doc.text(`IGTF Percibido (3%):`, 130, finalY + 13);
-      doc.text(`$${factura.montoIGTFUSD.toFixed(2)}`, 195, finalY + 13, { align: 'right' });
-    }
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.text(`TOTAL FACTURA (USD):`, 130, finalY + 22);
-    doc.text(`$${factura.totalFacturaUSD.toFixed(2)}`, 195, finalY + 22, { align: 'right' });
-
-    doc.setTextColor(2, 95, 245);
-    doc.text(`TOTAL EN BOLÍVARES:`, 130, finalY + 30);
-    doc.text(`Bs. ${factura.totalFacturaVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 195, finalY + 30, { align: 'right' });
-
+    let finalY = (doc as any).lastAutoTable.finalY + 8;
+    if(finalY>230){doc.addPage();finalY=20;}
+    doc.setFontSize(9);
+    const totales:[string,number][]=[
+      ['Base general',factura.baseImponibleGeneralUSD],['Base reducida',factura.baseImponibleReducidaUSD],
+      ['Exento',factura.montoExentoUSD],['Exonerado',factura.montoExoneradoUSD??0],
+      ['IVA general',factura.montoIVAGeneralUSD],['IVA reducido',factura.montoIVAReducidoUSD],
+      ['IGTF',factura.montoIGTFUSD],['Total USD',factura.totalFacturaUSD],['Total VES',factura.totalFacturaVES]
+    ];
+    totales.forEach(([label,importe],i)=>{
+      doc.text(label,125,finalY+i*5);
+      doc.text(importe.toFixed(i===8?2:4),195,finalY+i*5,{align:'right'});
+    });
+    doc.text('Comprobante interno de venta',14,finalY);
     doc.save(`Factura_${factura.serie}_${factura.numeroFactura}.pdf`);
   };
 
@@ -287,7 +280,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
             }`}
           >
             <Receipt className="w-4 h-4" />
-            <span>Facturación Legal SENIAT</span>
+            <span>Facturación</span>
           </button>
 
           {advanced && (<button
@@ -305,7 +298,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
 
         {viewMode === 'list' && (
           <button
-            onClick={() => setIsModalOpen(true)}
+            disabled={!puedeEmitir||!clientes.length||!productos.length} onClick={() => setIsModalOpen(true)}
             className="px-4 py-2 bg-sd-electric hover:bg-blue-600 text-white font-bold text-xs rounded-xl shadow-lg transition-all flex items-center space-x-1.5"
           >
             <Plus className="w-4 h-4" />
@@ -432,7 +425,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
               <div className="flex items-center space-x-2.5">
                 <img src="/logo.png" alt="SD" className="w-6 h-6 object-contain rounded" />
                 <h3 className="font-bold text-sm md:text-base text-slate-900 dark:text-white">
-                  Emisión de Factura Fiscal Legal (SENIAT)
+                  Registro de venta
                 </h3>
               </div>
               <button
@@ -500,8 +493,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
               {/* Fila de Datos Fiscales Asignados */}
               <div className="bg-sd-electric/10 border border-sd-electric/30 rounded-xl p-3 flex flex-wrap items-center justify-between text-[11px] text-sd-royal dark:text-sd-cyan">
                 <span><strong>Medio Fiscal:</strong> {empresa.medioEmisionPredeterminado}</span>
-                <span><strong>Correlativo Estimado:</strong> A-{(facturas.length + 1045).toString().padStart(8, '0')}</span>
-                <span><strong>Número de Control:</strong> 00-{(facturas.length + 45231).toString().padStart(8, '0')}</span>
+                <span>El servidor asigna el número al guardar.</span>
                 <span><strong>Tasa Oficial BCV:</strong> Bs. {tasaBCV.tasa.toFixed(4)}</span>
               </div>
 
@@ -553,7 +545,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
                         <input
                           type="number"
                           step="0.01"
-                          value={item.precioUnitarioUSD}
+                          readOnly={!!sede} value={item.precioUnitarioUSD}
                           onChange={(e) => handleItemChange(idx, 'precioUnitarioUSD', e.target.value)}
                           placeholder="P. Unit"
                           className="w-full bg-white dark:bg-sd-charcoal border border-slate-200 dark:border-sd-metallic/50 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white text-right"
@@ -585,9 +577,10 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
                   <span className="font-mono text-slate-900 dark:text-white">${fiscalCalc.baseImponibleGeneralUSD.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600 dark:text-sd-silver">
-                  <span>IVA Débito Fiscal (16%):</span>
-                  <span className="font-mono text-slate-900 dark:text-white">${fiscalCalc.montoIVAGeneralUSD.toFixed(2)}</span>
+                  <span>IVA total:</span>
+                  <span className="font-mono text-slate-900 dark:text-white">${fiscalCalc.totalIVAUSD.toFixed(2)}</span>
                 </div>
+                <p>Base reducida · USD {fiscalCalc.baseImponibleReducidaUSD.toFixed(4)} · Exento · USD {fiscalCalc.montoExentoUSD.toFixed(4)} · Exonerado · USD {fiscalCalc.montoExoneradoUSD.toFixed(4)}</p>
                 {fiscalCalc.aplicaIGTF && (
                   <div className="flex justify-between text-amber-600 dark:text-amber-400 font-bold">
                     <span>IGTF 3% (Sujeto Pasivo Especial en Divisas):</span>
@@ -612,12 +605,14 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
               >
                 Cancelar
               </button>
+              {error&&<p role="alert" className="text-rose-500">{error}</p>}
               <button
+                disabled={saving||!puedeEmitir}
                 onClick={handleEmitir}
                 className="px-5 py-2 text-xs font-bold text-white bg-sd-electric hover:bg-blue-600 rounded-xl shadow-lg transition-all flex items-center space-x-1.5"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>Confirmar y Timbrar Factura Legal</span>
+                <span>{sede?'Confirmar venta':'Confirmar y Timbrar Factura Legal'}</span>
               </button>
             </div>
           </div>
@@ -640,7 +635,7 @@ export const InvoiceScreen: React.FC<InvoiceScreenProps> = ({
             <div className="space-y-3 text-xs text-slate-700 dark:text-sd-pearl">
               <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl flex items-center space-x-2 text-emerald-800 dark:text-emerald-300">
                 <CheckCircle2 className="w-5 h-5 shrink-0" />
-                <span>Factura timbrada exitosamente con N° de Control {selectedFacturaPreview.numeroControl}. Asiento contable y Kardex actualizados.</span>
+                <span>Venta guardada con control interno {selectedFacturaPreview.numeroControl}. Asiento contable y Kardex actualizados.</span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 dark:bg-sd-charcoal/60 rounded-xl border border-slate-200 dark:border-sd-charcoal">

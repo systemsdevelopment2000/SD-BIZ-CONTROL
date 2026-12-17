@@ -24,7 +24,9 @@ interface PosScreenProps {
   productos: Producto[];
   clientes: Cliente[];
   tasaBCV: TasaBCV;
-  onCompletarVentaPOS: (factura: FacturaVenta) => void;
+  onCompletarVentaPOS: (factura: FacturaVenta) => void | Promise<FacturaVenta>;
+  sede?: {id:string;sucursalId:string;nombre:string};
+  puedeEmitir?: boolean;
 }
 
 interface CartItem {
@@ -33,15 +35,17 @@ interface CartItem {
 }
 
 export const PosScreen: React.FC<PosScreenProps> = ({
-  empresa,
+  empresa, sede, puedeEmitir=true,
   productos,
   clientes,
   tasaBCV,
   onCompletarVentaPOS
 }) => {
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [clienteId, setClienteId] = useState<string>(clientes[2]?.id || clientes[0]?.id || '');
+  const [clienteId, setClienteId] = useState<string>(clientes[0]?.id || '');
   const [cajaAbierta, setCajaAbierta] = useState<boolean>(true);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
   const [pagoUSD, setPagoUSD] = useState<number>(0);
@@ -109,17 +113,20 @@ export const PosScreen: React.FC<PosScreenProps> = ({
   );
 
   // Vuelto / Cambio en USD y VES
-  const totalPagadoUSD = pagoUSD + (pagoVES / tasaBCV.tasa);
+  const totalPagadoUSD = pagoUSD + (tasaBCV.tasa ? pagoVES / tasaBCV.tasa : 0);
   const vueltoUSD = Math.max(0, totalPagadoUSD - fiscalResult.totalUSD);
   const vueltoVES = vueltoUSD * tasaBCV.tasa;
 
-  const handleProcesarCobro = () => {
+  const handleProcesarCobro = async () => {
+    if(saving||!puedeEmitir||!clienteSeleccionado)return;
     const nextTicket = `TICK-${Date.now().toString().slice(-6)}`;
     const factura: FacturaVenta = {
       id: `fac-pos-${Date.now()}`,
       empresaId: empresa.id,
-      sucursalId: 'suc-001',
-      almacenId: 'alm-001',
+      montoExoneradoUSD: fiscalResult.montoExoneradoUSD,
+      medio: metodoPago==='EFECTIVO_DIVISA'?'DIVISA_EFECTIVO':'PAGO_MOVIL',pagoUSD,pagoVES,
+      sucursalId: sede?.sucursalId || '',
+      almacenId: sede?.id || '',
       clienteId: clienteSeleccionado.id,
       cliente: clienteSeleccionado,
       serie: 'POS',
@@ -146,8 +153,12 @@ export const PosScreen: React.FC<PosScreenProps> = ({
       detalles: fiscalItems
     };
 
-    onCompletarVentaPOS(factura);
-    setTicketEmitido(factura);
+    setSaving(true);setError('');
+    let saved:FacturaVenta;
+    try { saved=(await onCompletarVentaPOS(factura))||factura; }
+    catch(e){setError((e as Error).message);return;}
+    finally{setSaving(false);}
+    setTicketEmitido(saved);
     setIsPaymentModalOpen(false);
     clearCart();
     setPagoUSD(0);
@@ -169,14 +180,14 @@ export const PosScreen: React.FC<PosScreenProps> = ({
               Punto de Venta Rápido (POS)
             </h1>
             <p className="text-[11px] text-sd-silver">
-              Caja N° 1 · Usuario: Carlos Mendoza · Tasa BCV: <span className="text-sd-cyan font-bold">Bs. {tasaBCV.tasa.toFixed(4)}</span>
+              {sede?.nombre || "Demostración"} · Tasa BCV: <span className="text-sd-cyan font-bold">Bs. {tasaBCV.tasa.toFixed(4)}</span>
             </p>
           </div>
         </div>
 
         <div className="flex items-center space-x-2">
           <button
-            onClick={() => setCajaAbierta(!cajaAbierta)}
+            disabled={!!sede} onClick={() => setCajaAbierta(!cajaAbierta)}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
               cajaAbierta
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
@@ -334,12 +345,12 @@ export const PosScreen: React.FC<PosScreenProps> = ({
           {/* Resumen y Botón de Cobro Rápido */}
           <div className="pt-4 border-t border-slate-200 dark:border-sd-charcoal space-y-2.5">
             <div className="flex justify-between text-xs text-slate-500 dark:text-sd-silver">
-              <span>Subtotal Gravado (16%):</span>
-              <span className="font-mono text-slate-900 dark:text-white">${fiscalResult.baseImponibleGeneralUSD.toFixed(2)}</span>
+              <span>Subtotal:</span>
+              <span className="font-mono text-slate-900 dark:text-white">${fiscalResult.subtotalBrutoUSD.toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-xs text-slate-500 dark:text-sd-silver">
-              <span>IVA (16%):</span>
-              <span className="font-mono text-slate-900 dark:text-white">${fiscalResult.montoIVAGeneralUSD.toFixed(2)}</span>
+              <span>IVA:</span>
+              <span className="font-mono text-slate-900 dark:text-white">${fiscalResult.totalIVAUSD.toFixed(2)}</span>
             </div>
             {fiscalResult.aplicaIGTF && (
               <div className="flex justify-between text-xs text-amber-600 dark:text-amber-400 font-bold">
@@ -369,7 +380,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
 
             <button
               onClick={() => setIsPaymentModalOpen(true)}
-              disabled={cart.length === 0}
+              disabled={!puedeEmitir||!cajaAbierta||!clientes.length||cart.length===0}
               className="w-full py-3.5 bg-gradient-to-r from-sd-electric to-sd-sky hover:opacity-95 text-white font-extrabold text-sm rounded-xl shadow-lg transition-all disabled:opacity-40 flex items-center justify-center space-x-2"
             >
               <DollarSign className="w-5 h-5" />
@@ -384,13 +395,13 @@ export const PosScreen: React.FC<PosScreenProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="bg-white dark:bg-sd-obsidian border border-slate-200 dark:border-sd-charcoal rounded-2xl w-full max-w-lg p-6 shadow-2xl space-y-4">
             <h3 className="font-black text-base text-slate-900 dark:text-white border-b border-slate-200 dark:border-sd-charcoal pb-3">
-              Cobro y Medios de Pago POS
+              Cobro · {metodoPago==="PAGO_MOVIL"?"Bs. "+fiscalResult.totalVES.toFixed(2):"USD "+fiscalResult.totalUSD.toFixed(4)}
             </h3>
 
             {/* Selección de Método de Pago */}
             <div className="grid grid-cols-2 gap-2 text-xs font-bold">
               <button
-                onClick={() => setMetodoPago('EFECTIVO_DIVISA')}
+                onClick={() => {setMetodoPago('EFECTIVO_DIVISA');setPagoVES(0);}}
                 className={`p-3 rounded-xl border flex items-center space-x-2 ${
                   metodoPago === 'EFECTIVO_DIVISA'
                     ? 'border-sd-electric bg-sd-electric/10 text-sd-electric'
@@ -398,11 +409,11 @@ export const PosScreen: React.FC<PosScreenProps> = ({
                 }`}
               >
                 <DollarSign className="w-4 h-4" />
-                <span>Efectivo Divisas (3% IGTF)</span>
+                <span>Efectivo en divisas</span>
               </button>
 
               <button
-                onClick={() => setMetodoPago('PAGO_MOVIL')}
+                onClick={() => {setMetodoPago('PAGO_MOVIL');setPagoUSD(0);}}
                 className={`p-3 rounded-xl border flex items-center space-x-2 ${
                   metodoPago === 'PAGO_MOVIL'
                     ? 'border-sd-electric bg-sd-electric/10 text-sd-electric'
@@ -422,7 +433,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
                 </label>
                 <input
                   type="number"
-                  step="1"
+                  disabled={metodoPago!=="EFECTIVO_DIVISA"} step="0.01" min="0"
                   value={pagoUSD}
                   onChange={(e) => setPagoUSD(parseFloat(e.target.value) || 0)}
                   placeholder="0.00"
@@ -436,7 +447,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
                 </label>
                 <input
                   type="number"
-                  step="10"
+                  disabled={metodoPago!=="PAGO_MOVIL"} step="0.01" min="0"
                   value={pagoVES}
                   onChange={(e) => setPagoVES(parseFloat(e.target.value) || 0)}
                   placeholder="0.00"
@@ -460,12 +471,14 @@ export const PosScreen: React.FC<PosScreenProps> = ({
               >
                 Cancelar
               </button>
+              {error&&<p role="alert" className="text-rose-500">{error}</p>}
               <button
+                disabled={saving||!puedeEmitir}
                 onClick={handleProcesarCobro}
                 className="px-5 py-2.5 bg-sd-electric hover:bg-blue-600 text-white font-extrabold text-xs rounded-xl shadow-lg flex items-center space-x-1.5"
               >
                 <Printer className="w-4 h-4" />
-                <span>Imprimir Ticket & Finalizar Venta</span>
+                <span>{sede?'Confirmar cobro':'Imprimir Ticket & Finalizar Venta'}</span>
               </button>
             </div>
           </div>
@@ -475,19 +488,22 @@ export const PosScreen: React.FC<PosScreenProps> = ({
       {/* Ticket Emitido con éxito */}
       {ticketEmitido && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-sd-obsidian border border-slate-200 dark:border-sd-charcoal rounded-2xl w-full max-w-sm p-5 text-center shadow-2xl space-y-3">
+          <div id="ticket-pos" className="bg-white dark:bg-sd-obsidian border border-slate-200 dark:border-sd-charcoal rounded-2xl w-full max-w-sm p-5 text-center shadow-2xl space-y-3">
             <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
             <h4 className="font-black text-slate-900 dark:text-white text-base">
               ¡Venta Finalizada con Éxito!
             </h4>
             <p className="text-xs text-slate-500 dark:text-sd-silver">
-              Comprobante Ticket N° {ticketEmitido.numeroFactura} emitido por Máquina Fiscal autorizada.
+              {empresa.razonSocial} · {empresa.rif} · {ticketEmitido.fechaEmision} · Comprobante Ticket N° {ticketEmitido.numeroFactura}.
             </p>
             <div className="bg-slate-50 dark:bg-sd-charcoal/50 p-3 rounded-xl text-xs font-mono text-left space-y-1">
+              {ticketEmitido.detalles.map((d,i)=><div key={i}>{d.cantidad} × {d.descripcion} · USD {d.subtotalBrutoUSD.toFixed(2)}</div>)}
               <div>Total: ${ticketEmitido.totalFacturaUSD.toFixed(2)} USD</div>
               <div>Bs: {ticketEmitido.totalFacturaVES.toLocaleString('es-VE', { minimumFractionDigits: 2 })}</div>
               <div>Cliente: {ticketEmitido.cliente.razonSocial}</div>
             </div>
+            <button
+              onClick={() => window.print()} className="print:hidden font-bold">Imprimir comprobante</button>
             <button
               onClick={() => setTicketEmitido(null)}
               className="w-full py-2.5 bg-sd-electric text-white font-bold text-xs rounded-xl"

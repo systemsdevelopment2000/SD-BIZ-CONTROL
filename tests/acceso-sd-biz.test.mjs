@@ -94,6 +94,8 @@ test('acceso de administrador temporal, preguntas, recuperación y preferencia',
   assert.equal(loggedIn.status, 200);
   assert.equal(loggedIn.body.access_token, token);
   assert.equal((await call('session', {}, token)).body.mustChangePassword, true);
+  assert.equal((await call('erp',{op:'leer'})).status,401);
+  assert.equal((await call('erp',{op:'leer'},token)).status,403);
   assert.equal((await call('directory', {}, token)).status, 403);
   assert.equal((await call('saveWorkspaceMode', { mode: 'lite' }, token)).status, 403);
   assert.equal((await call('changePassword', { current: 'mal', next: 'nueva clave extensa' }, token)).status, 400);

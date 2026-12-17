@@ -4,6 +4,9 @@ import administration from './api/administracion.js';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  if (env.SD_DATABASE_URL) process.env.SD_DATABASE_URL ??= env.SD_DATABASE_URL;
+  if (env.DATABASE_URL) process.env.DATABASE_URL ??= env.DATABASE_URL;
+  if (env.SUPABASE_CA) process.env.SUPABASE_CA ??= env.SUPABASE_CA;
   process.env.SUPABASE_URL ??= env.SUPABASE_URL || env.VITE_SUPABASE_URL;
   process.env.SUPABASE_SERVICE_ROLE_KEY ??= env.SUPABASE_SERVICE_ROLE_KEY;
   if (env.VITE_SUPABASE_ANON_KEY) process.env.VITE_SUPABASE_ANON_KEY ??= env.VITE_SUPABASE_ANON_KEY;
@@ -30,7 +33,7 @@ export default defineConfig(({ mode }) => {
                 if (body.length > 128_000) return reply.status(413).json({ error: 'Solicitud demasiado grande.' });
               }
               const payload = body ? JSON.parse(body) : undefined;
-              await administration({ method: request.method, headers: request.headers, body: payload }, reply);
+              await administration({ method: request.method, query:Object.fromEntries(new URL(request.url||'/', 'http://localhost').searchParams), headers: request.headers, body: payload }, reply);
             } catch {
               reply.status(400).json({ error: 'Solicitud inválida.' });
             }

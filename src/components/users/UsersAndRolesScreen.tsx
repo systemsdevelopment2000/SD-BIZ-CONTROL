@@ -26,10 +26,10 @@ import {
   Trash2
 } from 'lucide-react';
 import { Empresa } from '../../types';
-import { ALMACENES_DEMO } from '../../services/mockData';
+import type { Almacen } from '../../types';
 
 interface UsersAndRolesScreenProps {
-  empresa: Empresa;
+  empresa: Empresa; almacenes: Almacen[];
 }
 
 interface CustomRole {
@@ -61,7 +61,7 @@ interface GrupoProceso {
   modulos: ModuloPermiso[];
 }
 
-export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empresa }) => {
+export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empresa,almacenes }) => {
   const [activeTab, setActiveTab] = useState<'usuarios' | 'roles'>('roles');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -513,16 +513,16 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
                   <span>Acceso Específico por Almacén / Depósito</span>
                 </div>
                 <div className="space-y-2 pt-1">
-                  {ALMACENES_DEMO.map((alm) => (
-                    <div key={alm.codigo} className="p-3 bg-[#081836] border border-cyan-500/20 rounded-xl flex items-center justify-between">
+                  {almacenes.map((alm) => (
+                    <div key={alm.id} className="p-3 bg-[#081836] border border-cyan-500/20 rounded-xl flex items-center justify-between">
                       <div>
                         <span className="font-mono text-cyan-400 font-bold mr-2">[{alm.codigo}]</span>
                         <span className="font-bold text-white">{alm.nombre}</span>
                       </div>
                       <select 
-                        value={rolActual.esSistema ? 'TOTAL' : String(acceso.almacenes?.[alm.codigo] || 'DENEGADO')}
+                        value={rolActual.esSistema ? 'TOTAL' : String(acceso.almacenes?.[alm.id] || 'DENEGADO')}
                         disabled={busy || rolActual.esSistema}
-                        onChange={event => void guardarAcceso('almacenes', alm.codigo, event.target.value)}
+                        onChange={event => void guardarAcceso('almacenes', alm.id, event.target.value)}
                         className="bg-[#040d1e] border border-cyan-500/30 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none"
                       >
                         <option value="TOTAL">Acceso Total (Kardex + Movimientos)</option>
