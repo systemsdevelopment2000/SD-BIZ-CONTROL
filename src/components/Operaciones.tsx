@@ -460,6 +460,7 @@ export function Operaciones({
       )}
       {tab === 'transfers' && (
         <Movimientos
+          editar={x.sede.acceso === 'TOTAL' && (account.admin || !!account.permissions.salidas?.editar)}
           nuevo={can('inventario')}
           aprobar={x.sede.acceso === 'TOTAL' && (account.admin || !!account.permissions.salidas?.anular)}
           x={x}
@@ -472,6 +473,7 @@ export function Operaciones({
         <div className={account.profile?.modo_interfaz === 'lite' ? 'space-y-3' : 'space-y-3 md:hidden'}>
           {(display('salidas') || can('inventario')) && (
             <Movimientos
+              editar={x.sede.acceso === 'TOTAL' && (account.admin || !!account.permissions.salidas?.editar)}
               nuevo={can('inventario')}
               aprobar={x.sede.acceso === 'TOTAL' && (account.admin || !!account.permissions.salidas?.anular)}
               movil

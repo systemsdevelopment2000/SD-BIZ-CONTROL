@@ -4,13 +4,13 @@ import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 import { createHash } from 'node:crypto';
 const cwd = process.argv[2],
-  rev = 'c465c84559fe37421d0cb7abc8d19534c802c34c';
+  rev = '3f776a84e3d240024e14f12969aced55f49983ab';
 if (
   execFileSync('git', ['rev-parse', 'HEAD'], { cwd }).toString().trim() !== rev ||
   execFileSync('git', ['status', '--porcelain', '--', 'src'], { cwd }).length
 )
   throw Error('Se requiere GT limpio en ' + rev);
-const dest = 'packages/fiscal-gt/1.2.0/',
+const dest = 'packages/fiscal-gt/1.3.0/',
   seen = new Set(),
   hashes = {},
   fuentes = {},
@@ -51,6 +51,27 @@ function visit(name) {
  {canWrite&&<>${boton('entrada')}${boton('salida')}{trasladar&&${boton('traslado')}}${boton('recepcion')}${boton('retorno')}</>}
  </div>}`;
   }
+  if (name.endsWith('salidasTemporales.repository.ts'))
+    src = src.match(/export function formatDuracion[\s\S]*?\n\}/)[0];
+  if (name.endsWith('/salidas.repository.ts'))
+    src = src.slice(src.indexOf('export const MOTIVO_SALIDA_MINIMO'), src.indexOf('const motivoCorto'));
+  if (name.endsWith('SalidasPage.tsx')) src = 'export ' + src.match(/const SOL_COLS:[\s\S]*?\n\];/)[0];
+  if (name.endsWith('/salidaPdf.ts') || name.endsWith('/salidaTemporalPdf.ts')) {
+    src = src
+      .replaceAll("'LEYDIS RENGEL'", "'Administración'")
+      .replaceAll("'JESÚS LOZADA'", "'Gerencia'")
+      .replaceAll('SD-BIZ 1127 C.A.', 'SD-BIZ')
+      .replace(/const AUTORIZADOR_SALIDAS = .*?;/, "const AUTORIZADOR_SALIDAS = sol.aprobada_por || '';")
+      .replace(
+        "const { firmaCargadaDe } = await import('@/modules/usuarios/autorizados.repository');",
+        'const firmaCargadaDe = async () => null;',
+      );
+  }
+  if (name.endsWith('/salidaTemporalPdf.ts'))
+    src = src.replace(
+      'const autorizo = firmaPropia ?',
+      'const autorizo = s.aprobada_por ? nombre(s.aprobada_por) : firmaPropia ?',
+    );
   const opts = {
     target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.ESNext,
@@ -220,14 +241,53 @@ function visit(name) {
       .replaceAll("'#/app/rrhh'", "'#rrhh'")
       .replaceAll("'react-router-dom'", "'#fiscal-producto'");
   }
+  if (name.endsWith('/salidaPdf.ts') || name.endsWith('/salidaTemporalPdf.ts')) {
+    js = js
+      .replace(/^(\s*)previewPdf\(doc,/gm, '$1return previewPdf(doc,')
+      .replace(
+        'function descargarOrdenSalidaPdf(sol, resolverNombre, opciones)',
+        'function descargarOrdenSalidaPdf(sol, resolverNombre, opciones, logoSD)',
+      )
+      .replace(
+        'function descargarSalidaTemporalPdf(s, resolverNombre)',
+        'function descargarSalidaTemporalPdf(s, resolverNombre, logoSD)',
+      );
+    const start = js.indexOf(
+      'export async function descargar' +
+        (name.endsWith('/salidaPdf.ts') ? 'OrdenSalidaPdf' : 'SalidaTemporalPdf'),
+    );
+    if (start < 0 || !js.includes('logoSD')) throw Error(name);
+    js =
+      js.slice(0, start) +
+      js
+        .slice(start)
+        .replace('const logo = await loadLogoPdfDataUrl().catch(() => null);', 'const logo = logoSD;');
+  }
+  if (name.startsWith('modules/rrhh/'))
+    js = js
+      .replaceAll('desde Tesorería', 'desde Registrar pagos de nómina')
+      .replaceAll('desde Tesorer\\u00EDa', 'desde Registrar pagos de nómina');
+  js = js.replaceAll(
+    "import('jspdf-autotable')",
+    "import('jspdf-autotable').then(m=>({default:m.default?.default??m.default}))",
+  );
   write(name.replace(/\.tsx?$/, '.js'), js);
 }
 visit('modules/inventario/DepositoMinaMovilView.tsx');
+for (const f of [
+  'SalidasPage.tsx',
+  'salidas.repository.ts',
+  'AdjuntosSalida.tsx',
+  'salidaPdf.ts',
+  'salidaTemporalPdf.ts',
+])
+  visit('modules/salidas/' + f);
 visit('styles/theme.css');
 visit('styles/surtidor.css');
 for (const f of [
   'rrhh/RrhhPage.tsx',
   'inventario/busquedaProductos.ts',
+  'inventario/inventarioMovilPdf.ts',
   'inventario/recepcionDetalleTraslado.ts',
   'salidas/salidaTemporalAjuste.ts',
 ])
@@ -243,7 +303,7 @@ for (const name of [
 ])
   visit('modules/' + name + '.tsx');
 const sql = Object.fromEntries(
-  ['gt-1.0.0', 'gt-1.1.0', 'rrhh-1.0', 'pagos-rrhh', 'comercial'].map((name) => [
+  ['gt-1.0.0', 'gt-1.1.0', 'rrhh-1.0', 'pagos-rrhh', 'comercial', 'salidas-gt'].map((name) => [
     name,
     createHash('sha256')
       .update(fs.readFileSync('database/' + name + '.sql', 'utf8').replaceAll('\r', ''))

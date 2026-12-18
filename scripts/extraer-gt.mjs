@@ -18,6 +18,15 @@ async function get(name, query) {
   writeFileSync(join(dir, name + '.json'), JSON.stringify(rows));
   return rows;
 }
+if (process.argv.includes('--contrato')) {
+  const { consultaColumnas } = await import('./contrato-gt.mjs');
+  const datos = await get('columnas', consultaColumnas);
+  writeFileSync(
+    join(dir, 'gt-columnas-1.3.json'),
+    JSON.stringify(Object.fromEntries(datos.map(({ t, c }) => [t, c.split(',')])), null, 2) + '\n',
+  );
+  process.exit(0);
+}
 if (process.argv.includes('--rrhh')) {
   const queries = {
     cols: "select c.relname t,attname n,format_type(atttypid,atttypmod) typ,attnotnull nn,attidentity ident,attgenerated gen,pg_get_expr(d.adbin,d.adrelid) def from pg_attribute a join pg_class c on c.oid=attrelid left join pg_attrdef d on d.adrelid=c.oid and d.adnum=attnum where c.relnamespace='public'::regnamespace and c.relname in ('personal','personal_cargos','personal_sueldos','personal_familiares','personal_documentos','anticipos_prestamos','anticipos_pagos','minutas','minuta_adjuntos','nomina_periodos','nomina_renglones','rrhh_descansos','rrhh_descansos_config','rrhh_empresas','rrhh_eventos','rrhh_tabulador','rrhh_tabulador_historial','rrhh_transferencias_empresa') and attnum>0 and not attisdropped order by 1,attnum",

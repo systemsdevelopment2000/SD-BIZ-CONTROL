@@ -1,8 +1,8 @@
-# Retenciones compartidas 1.2.0
+# Retenciones compartidas 1.3.0
 
 ## Fuente y variantes
 
-La referencia funcional es Golden-Touch-1127-CA en la revisión `c465c84559fe37421d0cb7abc8d19534c802c34c`. SD-BIZ consume una distribución de esa revisión, con un único catálogo de conceptos para navegador y servidor. GT permanece independiente. El despliegue de SD-BIZ no consulta el repositorio ni la base de GT.
+La referencia funcional es Golden-Touch-1127-CA en la revisión `3f776a84e3d240024e14f12969aced55f49983ab`. SD-BIZ consume una distribución de esa revisión, con un único catálogo de conceptos para navegador y servidor. GT permanece independiente. El despliegue de SD-BIZ no consulta el repositorio ni la base de GT.
 
 | Activo | Implementación compartida | Adaptación de SD-BIZ |
 | --- | --- | --- |

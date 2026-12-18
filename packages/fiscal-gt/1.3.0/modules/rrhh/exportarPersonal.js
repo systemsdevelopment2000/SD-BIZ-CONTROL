@@ -1,0 +1,191 @@
+import { previewExcelArchivo, previewPdf } from '#fiscal-producto';
+import { pdfSafe } from './../../shared/lib/pdfSafe.js';
+import { labelEmpresa, ESTADOS_CIVILES, GENEROS, PARENTESCOS, edad } from './fichaPersonal.js';
+import { GRADOS } from './instruccionYTrabajo.js';
+import { extraerDatosBinance } from './datosBancarios.js';
+const dia = (f) => {
+    const d = String(f ?? '').slice(0, 10);
+    return d.length === 10 ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
+};
+const de = (lista, v) => lista.find((x) => x.valor === v)?.label ?? '';
+const txt = (v) => (v ?? '').trim();
+export const CAMPOS_PERSONAL = [
+    { clave: 'ficha', etiqueta: 'Ficha', ancho: 8, valor: (p) => txt(p.ficha_nro) },
+    { clave: 'nombre', etiqueta: 'Nombres', ancho: 20, valor: (p) => txt(p.nombre) },
+    { clave: 'apellido', etiqueta: 'Apellidos', ancho: 20, valor: (p) => txt(p.apellido) },
+    { clave: 'cedula', etiqueta: 'Cédula', ancho: 13, valor: (p) => txt(p.cedula) },
+    { clave: 'rif', etiqueta: 'RIF', ancho: 14, valor: (p) => txt(p.rif) },
+    { clave: 'empresa', etiqueta: 'Nómina', ancho: 11, valor: (p) => labelEmpresa(p.empresa) },
+    { clave: 'cargo', etiqueta: 'Cargo', ancho: 22, valor: (p) => txt(p.cargo) },
+    { clave: 'departamento', etiqueta: 'Departamento', ancho: 20, valor: (p) => txt(p.departamento) },
+    { clave: 'estado', etiqueta: 'Estado', ancho: 9, valor: (p) => (p.activo ? 'Activo' : 'Inactivo') },
+    { clave: 'fecha_ingreso', etiqueta: 'Fecha de ingreso', ancho: 12, valor: (p) => dia(p.fecha_ingreso) },
+    { clave: 'carnet_vence', etiqueta: 'Carnet vence', ancho: 12, valor: (p) => dia(p.carnet_vence) },
+    { clave: 'fecha_nacimiento', etiqueta: 'Fecha de nacimiento', ancho: 12, valor: (p) => dia(p.fecha_nacimiento) },
+    { clave: 'edad', etiqueta: 'Edad', ancho: 6, valor: (p) => edad(p.fecha_nacimiento) ?? '' },
+    { clave: 'genero', etiqueta: 'Género', ancho: 10, valor: (p) => de(GENEROS, p.genero) },
+    { clave: 'estado_civil', etiqueta: 'Estado civil', ancho: 12, valor: (p) => de(ESTADOS_CIVILES, p.estado_civil) },
+    { clave: 'nacionalidad', etiqueta: 'Nacionalidad', ancho: 13, valor: (p) => txt(p.nacionalidad) },
+    { clave: 'grupo_sanguineo', etiqueta: 'Grupo sanguíneo', ancho: 9, valor: (p) => txt(p.grupo_sanguineo) },
+    { clave: 'telefono', etiqueta: 'Teléfono', ancho: 14, valor: (p) => txt(p.telefono) },
+    { clave: 'correo', etiqueta: 'Correo', ancho: 24, valor: (p) => txt(p.correo) },
+    { clave: 'direccion', etiqueta: 'Dirección', ancho: 30, valor: (p) => txt(p.direccion) },
+    { clave: 'grado_instruccion', etiqueta: 'Grado de instrucción', ancho: 13, valor: (p) => GRADOS.find((g) => g.value === p.grado_instruccion)?.label ?? '' },
+    { clave: 'titulo', etiqueta: 'Título', ancho: 20, valor: (p) => txt(p.titulo_obtenido) },
+    { clave: 'contacto_emergencia', etiqueta: 'Contacto de emergencia', ancho: 20, valor: (p) => txt(p.contacto_emergencia) },
+    { clave: 'parentesco_emergencia', etiqueta: 'Parentesco', ancho: 10, valor: (p) => de(PARENTESCOS, p.contacto_emergencia_parentesco) },
+    { clave: 'telefono_emergencia', etiqueta: 'Teléfono de emergencia', ancho: 14, valor: (p) => txt(p.telefono_emergencia) },
+    { clave: 'sueldo_base', etiqueta: 'Sueldo base (USD)', ancho: 12, valor: (p) => Number(p.sueldo_base) || 0 },
+    { clave: 'binance_nombre', etiqueta: 'Nombre (Binance)', ancho: 22, valor: (p) => extraerDatosBinance(p.datos_pago).nombre },
+    { clave: 'binance_correo', etiqueta: 'Correo (Binance)', ancho: 26, valor: (p) => extraerDatosBinance(p.datos_pago).correo },
+    { clave: 'binance_alias', etiqueta: 'Alias (Binance)', ancho: 18, valor: (p) => extraerDatosBinance(p.datos_pago).alias },
+    { clave: 'binance_id', etiqueta: 'ID (Binance)', ancho: 16, valor: (p) => extraerDatosBinance(p.datos_pago).id },
+    { clave: 'binance_trc20', etiqueta: 'TRC20', ancho: 36, valor: (p) => extraerDatosBinance(p.datos_pago).trc20 },
+];
+export const CAMPOS_POR_DEFECTO = ['nombre', 'apellido', 'cedula'];
+export function camposElegidos(claves) {
+    const set = new Set(claves);
+    return CAMPOS_PERSONAL.filter((c) => set.has(c.clave));
+}
+export function tablaPersonal(personas, claves) {
+    const campos = camposElegidos(claves);
+    const orden = [...personas].sort((a, b) => `${a.apellido ?? ''} ${a.nombre ?? ''}`.localeCompare(`${b.apellido ?? ''} ${b.nombre ?? ''}`, 'es', { sensitivity: 'base' }));
+    return {
+        encabezados: campos.map((c) => c.etiqueta),
+        filas: orden.map((p) => campos.map((c) => c.valor(p))),
+    };
+}
+function validar(personas, claves) {
+    if (!camposElegidos(claves).length)
+        throw new Error('Marca al menos un dato para descargar.');
+    if (!personas.length)
+        throw new Error('No hay personas en la lista (revisa los filtros).');
+}
+const hoy = () => new Date().toISOString().slice(0, 10);
+export function empresaDeLista(personas) {
+    const e = personas[0]?.empresa || 'SD';
+    return personas.length > 0 && personas.every((p) => (p.empresa || 'SD') === e) ? e : 'SD';
+}
+export function orientacionFinal(claves, elegida = 'auto') {
+    if (elegida === 'vertical')
+        return 'portrait';
+    if (elegida === 'horizontal')
+        return 'landscape';
+    const anchoTotal = camposElegidos(claves).reduce((a, c) => a + c.ancho, 0);
+    return anchoTotal > 90 ? 'landscape' : 'portrait';
+}
+export function letraQueEntra(util, anchoTotal) {
+    if (anchoTotal <= 0)
+        return 10;
+    return Math.max(6, Math.min(10, Math.floor((util / anchoTotal) * 2 * 2) / 2));
+}
+export async function descargarPersonalExcel(personas, claves, titulo = 'Personal', orientacion = 'auto') {
+    validar(personas, claves);
+    const { encabezados, filas } = tablaPersonal(personas, claves);
+    const campos = camposElegidos(claves);
+    const [{ default: ExcelJS }, { identidadEmpresa }] = await Promise.all([
+        import('exceljs'),
+        import('#fiscal-producto'),
+    ]);
+    const empresa = empresaDeLista(personas);
+    const emp = identidadEmpresa(empresa);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Personal', {
+        pageSetup: { orientation: orientacionFinal(claves, orientacion), fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+        views: [{ state: 'frozen', ySplit: 5 }],
+    });
+    ws.columns = [{ width: 7 }, ...campos.map((c) => ({ width: Math.max(c.ancho, c.etiqueta.length) + 6 }))];
+    const ultima = campos.length + 1;
+    const borde = { style: 'thin', color: { argb: 'FFBFC5CC' } };
+    const bordes = { top: borde, left: borde, bottom: borde, right: borde };
+    ws.getRow(1).height = 26;
+    ws.getRow(2).height = 20;
+    ws.getRow(3).height = 14;
+    const desde = 1;
+    ws.mergeCells(1, desde, 1, Math.max(desde, ultima));
+    ws.mergeCells(2, desde, 2, Math.max(desde, ultima));
+    const t = ws.getCell(1, desde);
+    t.value = `${titulo.toUpperCase()} · ${emp.nombre}`;
+    t.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FFFF8A00' } };
+    t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    const sub = ws.getCell(2, desde);
+    sub.value = `RIF ${emp.rif} · ${filas.length} persona(s) · ${new Date().toLocaleString('es-VE')}`;
+    sub.font = { name: 'Arial', size: 10, color: { argb: 'FF5C6673' } };
+    sub.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    const cab = ws.getRow(5);
+    cab.values = ['N°', ...encabezados];
+    cab.height = 26;
+    cab.eachCell((c) => {
+        c.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF8A00' } };
+        c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        c.border = bordes;
+    });
+    filas.forEach((f, i) => {
+        const r = ws.getRow(6 + i);
+        r.values = [i + 1, ...f];
+        r.height = 22;
+        r.eachCell({ includeEmpty: true }, (c, col) => {
+            c.font = { name: 'Arial', size: 10 };
+            c.border = bordes;
+            c.alignment = { vertical: 'middle', horizontal: col === 1 ? 'center' : 'left', indent: col === 1 ? 0 : 1, wrapText: true };
+            if (i % 2 === 1)
+                c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAF6F0' } };
+            if (campos[col - 2]?.clave === 'sueldo_base') {
+                c.numFmt = '#,##0.00';
+                c.alignment = { ...c.alignment, horizontal: 'right' };
+            }
+        });
+    });
+    const bytes = (await wb.xlsx.writeBuffer());
+    await previewExcelArchivo(bytes, `personal-${hoy()}.xlsx`);
+}
+export async function descargarPersonalPdf(personas, claves, titulo = 'Personal', orientacion = 'auto') {
+    validar(personas, claves);
+    const { encabezados, filas } = tablaPersonal(personas, claves);
+    const campos = camposElegidos(claves);
+    const [{ jsPDF }, { default: autoTable }, { loadLogoPdfEmpresa, dibujarLogoPdf }, { identidadEmpresa }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable').then(m=>({default:m.default?.default??m.default})),
+        import('#fiscal-producto'),
+        import('#fiscal-producto'),
+    ]);
+    const empresa = empresaDeLista(personas);
+    const emp = identidadEmpresa(empresa);
+    const logo = await loadLogoPdfEmpresa(empresa).catch(() => null);
+    const anchoTotal = campos.reduce((a, c) => a + c.ancho, 0);
+    const doc = new jsPDF({ unit: 'pt', format: 'letter', orientation: orientacionFinal(claves, orientacion) });
+    const W = doc.internal.pageSize.getWidth();
+    const MARGIN = 56.69;
+    let y = MARGIN;
+    if (logo)
+        dibujarLogoPdf(doc, logo, MARGIN, y, 52);
+    doc.setTextColor(255, 138, 0);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text(pdfSafe(titulo.toUpperCase()), W / 2, y + 20, { align: 'center' });
+    doc.setTextColor(80, 80, 80);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text(pdfSafe(`${emp.nombre} · RIF ${emp.rif} · ${filas.length} persona(s) · ${new Date().toLocaleString('es-VE')}`), W / 2, y + 36, { align: 'center' });
+    doc.setTextColor(0, 0, 0);
+    y += 70;
+    const util = W - MARGIN * 2 - 30;
+    const columnStyles = { 0: { cellWidth: 30, halign: 'center' } };
+    const letra = letraQueEntra(util, anchoTotal);
+    campos.forEach((c, i) => {
+        columnStyles[i + 1] = { cellWidth: (util * c.ancho) / anchoTotal, ...(c.clave === 'sueldo_base' || c.clave === 'edad' ? { halign: 'right' } : {}) };
+    });
+    autoTable(doc, {
+        theme: 'grid',
+        startY: y,
+        head: [['N°', ...encabezados.map((e) => pdfSafe(e.toUpperCase()))]],
+        body: filas.map((f, i) => [String(i + 1), ...f.map((v, k) => campos[k].clave === 'sueldo_base' ? `$ ${Number(v).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : pdfSafe(String(v)))]),
+        styles: { fontSize: letra, cellPadding: letra < 8 ? 3.5 : 6, overflow: 'linebreak', valign: 'middle', lineColor: [150, 156, 164], lineWidth: 0.6, textColor: [20, 24, 30] },
+        headStyles: { fillColor: [255, 138, 0], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center', valign: 'middle', fontSize: Math.min(9, letra), lineColor: [150, 156, 164], lineWidth: 0.6 },
+        alternateRowStyles: { fillColor: [250, 246, 240] },
+        columnStyles,
+        margin: MARGIN,
+    });
+    previewPdf(doc, `personal-${hoy()}.pdf`);
+}

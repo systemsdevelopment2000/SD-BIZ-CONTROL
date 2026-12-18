@@ -1,3 +1,4 @@
+import { verificarContratoGT } from '../scripts/contrato-gt.mjs';
 import { catalogo } from '../server/comercial.js';
 import test from 'node:test';
 import React from 'react';
@@ -52,6 +53,7 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
       'comercial',
       ...(i === 0 ? ['rrhh-1.0'] : []),
       'pagos-rrhh',
+      'salidas-gt',
     ]) {
       const sql = await readFile('database/' + name + '.sql', 'utf8');
       try {
@@ -68,6 +70,7 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
         );
       }
     }
+  await verificarContratoGT(db);
   const q = async (sql, params = []) => (await db.query(sql, params)).rows;
   assert.deepEqual(
     await q("select tablename from pg_tables where schemaname in ('public','sd_privado') and not rowsecurity"),
@@ -214,7 +217,7 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
     () => {},
   );
   for (const name of ['RetencionesPage', 'RetencionesMovilView']) {
-    const module = await vite.ssrLoadModule('/packages/fiscal-gt/1.2.0/modules/retenciones/' + name + '.js');
+    const module = await vite.ssrLoadModule('/packages/fiscal-gt/1.3.0/modules/retenciones/' + name + '.js');
     const vista = renderToStaticMarkup(React.createElement(module[name]));
     assert.match(vista, /Retenciones|Factura|Buzón/i);
   }
@@ -372,7 +375,35 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
   });
   assert.equal(crm.estado.crm[0].importe, 50);
   const mov = { motivo: 'Prueba', destino: second.id, items: [{ id: sku, cantidad: 4 }] };
-  const solicitud = await call('traslado', mov);
+  await assert.rejects(call('salida', { ...mov, motivo: 'ab' }), /motivo/);
+  const solicitud = await call('traslado', {
+    ...mov,
+    solicitante: 'Persona',
+    unidad_solicitante: 'Taller',
+    vehiculo_placa: 'Prueba',
+  });
+  const sol = solicitud.estado.movimientos.find((m) => m.id === solicitud.id).solicitud;
+  assert.equal(sol.unidad_solicitante, 'Taller');
+  assert.equal(sol.estado, 'por_aprobar');
+  const { Tablero } = await vite.ssrLoadModule('/src/components/SalidasGT.tsx');
+  assert.match(renderToStaticMarkup(React.createElement(Tablero, { lista: [sol] })), /Persona/);
+  const { descargarOrdenSalidaPdf } = await vite.ssrLoadModule(
+    '/packages/fiscal-gt/1.3.0/modules/salidas/salidaPdf.js',
+  );
+  assert.ok((await descargarOrdenSalidaPdf(sol)).startsWith('%PDF'));
+  await call('aprobar', { id: solicitud.id });
+  const edicion = await call('editarSalida', {
+    id: solicitud.id,
+    motivo: 'Revisada',
+    cantidades: [4],
+    nota: 'Control',
+  });
+  const revisada = edicion.estado.movimientos.find((m) => m.id === solicitud.id).solicitud;
+  assert.equal(revisada.estado, 'por_aprobar');
+  assert.deepEqual(
+    revisada.historial.map((h) => h.evento),
+    ['creada', 'aprobada', 'editada'],
+  );
   assert.deepEqual(
     solicitud.estado.lotes.map((z) => z.cantidad_disponible),
     [3, 3],
@@ -382,7 +413,7 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
   const tr = await call('ejecutar', { id: solicitud.id });
   await assert.rejects(call('ejecutar', { id: solicitud.id }), /disponible/);
   const cancelar = await call('traslado', mov);
-  await call('cancelar', { id: cancelar.id });
+  await call('cancelar', { id: cancelar.id, motivo: 'Sin despacho' });
   await assert.rejects(call('aprobar', { id: cancelar.id }), /disponible/);
   assert.deepEqual(
     tr.estado.lotes.map((l) => l.cantidad_disponible),
@@ -398,6 +429,7 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
     [2, 1],
   );
   await assert.rejects(call('recepcion', recibido), /cerrado/);
+  assert.equal((await q('select estado from traslados_transito where id=$1', [tr.id]))[0].estado, 'recibido');
   almacenId = original;
   const tmp = await call('salida', { ...mov, items: [{ id: sku, cantidad: 2 }], temporal: true });
   await call('aprobar', { id: tmp.id });
@@ -406,6 +438,28 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
     (await call('retorno', { id: tmp.id })).estado.lotes.map((l) => l.cantidad_disponible),
     [1, 2],
   );
+  const ent = await call('entrada', { items: [{ id: productoId, cantidad: 1 }], motivo: 'Reposición' });
+  const { docEntradaMovil } = await vite.ssrLoadModule(
+    '/packages/fiscal-gt/1.3.0/modules/inventario/inventarioMovilPdf.js',
+  );
+  const comprobante = docEntradaMovil(
+    {
+      movId: ent.id,
+      at: fecha,
+      almacen: 'Principal',
+      producto: { id: productoId, nombre: 'Test', unidad: 'UND', sku: 'SKU' },
+      cantidad: 1,
+    },
+    { nombre: 'Prueba' },
+  );
+  assert.match(comprobante.sol.codigo, /^ENT-/);
+  assert.ok((await descargarOrdenSalidaPdf(comprobante.sol, undefined, comprobante.opciones)).startsWith('%PDF'));
+  const [pase] = await q('select * from salidas_temporales where id=$1', [tmp.id]);
+  assert.equal(pase.estado, 'finalizada');
+  const { descargarSalidaTemporalPdf } = await vite.ssrLoadModule(
+    '/packages/fiscal-gt/1.3.0/modules/salidas/salidaTemporalPdf.js',
+  );
+  assert.ok((await descargarSalidaTemporalPdf(pase)).startsWith('%PDF'));
   const fondos = { motivo: 'Prueba', moneda: 'USD', cantidad: 15, destino: second.id };
   await assert.rejects(call('egreso', fondos), /insuficiente/);
   await call('ingreso', fondos);
@@ -421,11 +475,22 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
   await db.exec('reset role;set role authenticated');
   await q("select set_config('test.uid',$1,false)", [other]);
   assert.deepEqual(await q('select * from retenciones'), []);
+  assert.deepEqual(await q('select * from solicitudes_salida'), []);
+  const adjunto = (i) =>
+    q("insert into salidas_adjuntos(modulo,ref_id,path,nombre,tamano) values('traslado',$1,$2,'archivo.pdf',10)", [
+      tr.id,
+      tr.id + '/' + i + '.pdf',
+    ]);
+  await assert.rejects(adjunto(9), /row-level security/);
   await assert.rejects(q("insert into personal(nombre) values('Sin acceso')"), /row-level security/);
   await assert.rejects(q('select * from sd_publicaciones'), /permission denied/);
   assert.deepEqual(await q('select * from sd_gt_proveedores'), []);
   await q("select set_config('test.uid',$1,false)", [auth]);
   assert.ok((await q('select * from retenciones')).length > 0);
+  for (let i = 0; i < 4; i++) await adjunto(i);
+  await assert.rejects(adjunto(5), /cuatro/);
+  assert.equal((await q('select * from salidas_adjuntos')).length, 4);
+  await assert.rejects(q("update solicitudes_salida set motivo='x'"), /permission denied/);
   const [persona] = await q(
     "insert into personal(nombre,apellido,sueldo_base) values('Caso','Prueba',250) returning id,ficha_nro",
   );
@@ -443,7 +508,19 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
     (await q('select estado from nomina_periodos where id=$1', [periodoPrueba.id]))[0].estado,
     'pagada',
   );
-  const { RrhhPage } = await vite.ssrLoadModule('/packages/fiscal-gt/1.2.0/modules/rrhh/RrhhPage.js');
+  const { resumirPermisos, detallePermisos } = await vite.ssrLoadModule(
+    '/packages/fiscal-gt/1.3.0/modules/rrhh/ControlPermisos.js',
+  );
+  const permisosPrueba = ['2 días', '3 horas', '1 día'].map((duracion, i) => ({
+    personal_id: persona.id,
+    tipo: 'permiso',
+    fecha_desde: '2026-01-10',
+    solicitud: { tiempo_solicitado: duracion },
+    estado: i === 2 ? 'cancelado' : 'activo',
+  }));
+  assert.equal(resumirPermisos(permisosPrueba, '2026').get(persona.id).dias, 2);
+  assert.equal(detallePermisos(permisosPrueba, '2026', persona.id).length, 1);
+  const { RrhhPage } = await vite.ssrLoadModule('/packages/fiscal-gt/1.3.0/modules/rrhh/RrhhPage.js');
   assert.match(renderToStaticMarkup(React.createElement(RrhhPage)), /Organigrama/);
   const { Productos } = await vite.ssrLoadModule('/src/components/Catalogo.tsx');
   const ficha = renderToStaticMarkup(React.createElement(Productos, { lista: listado }));
@@ -559,10 +636,10 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
   await assert.rejects(cobrar(), /Tesorería/);
   await q("select set_config('test.uid',$1,false)", [auth]);
   const { aRetencion } = await vite.ssrLoadModule(
-    '/packages/fiscal-gt/1.2.0/modules/libroFiscal/retencionesFiscal.repository.js',
+    '/packages/fiscal-gt/1.3.0/modules/libroFiscal/retencionesFiscal.repository.js',
   );
-  const { armarTxtIva } = await import('../packages/fiscal-gt/1.2.0/modules/retenciones/txtSeniatIva.js');
-  const { armarXmlIslr } = await import('../packages/fiscal-gt/1.2.0/modules/retenciones/xmlSeniatIslr.js');
+  const { armarTxtIva } = await import('../packages/fiscal-gt/1.3.0/modules/retenciones/txtSeniatIva.js');
+  const { armarXmlIslr } = await import('../packages/fiscal-gt/1.3.0/modules/retenciones/xmlSeniatIslr.js');
   const filas = (await q("select row_to_json(r) as fila from retenciones r where factura_nro='L1'")).map((x) =>
     aRetencion(x.fila),
   );

@@ -6,13 +6,13 @@ import {
   calcularRetencionIslr,
   calcularRetencionIva,
   CONFIG_RETENCION_DEFECTO,
-} from '../packages/fiscal-gt/1.2.0/modules/libroFiscal/retencionesCalculo.js';
-import { conceptosDeFilaGt } from '../packages/fiscal-gt/1.2.0/conceptos.js';
-test('GT fiscal 1.2.0 · integridad del módulo instalado', async () => {
-  const dir = 'packages/fiscal-gt/1.2.0/';
+} from '../packages/fiscal-gt/1.3.0/modules/libroFiscal/retencionesCalculo.js';
+import { conceptosDeFilaGt } from '../packages/fiscal-gt/1.3.0/conceptos.js';
+test('GT fiscal 1.3.0 · integridad del módulo instalado', async () => {
+  const dir = 'packages/fiscal-gt/1.3.0/';
   const { rev, fuentes, hashes, sql } = JSON.parse(await readFile(dir + 'manifest.json'));
-  assert.equal(rev, 'c465c84559fe37421d0cb7abc8d19534c802c34c');
-  assert.equal(Object.keys(fuentes).length, 275);
+  assert.equal(rev, '3f776a84e3d240024e14f12969aced55f49983ab');
+  assert.equal(Object.keys(fuentes).length, 288);
   for (const [name, digest] of Object.entries(sql)) {
     const ddl = (await readFile('database/' + name + '.sql', 'utf8')).replaceAll('\r', '');
     assert.equal(createHash('sha256').update(ddl).digest('hex'), digest, name);

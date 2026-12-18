@@ -5,15 +5,15 @@ import type { SessionData } from '../services/administration';
 import { supabase } from '../services/supabaseClient';
 // @ts-expect-error Distribución JavaScript del adaptador
 import { conectar } from '../services/gtAdapter';
-import '../../packages/fiscal-gt/1.2.0/styles/theme.css';
-import '../../packages/fiscal-gt/1.2.0/styles/retenciones-movil.css';
-import { RetencionesPage } from '../../packages/fiscal-gt/1.2.0/modules/retenciones/RetencionesPage.js';
-import { RetencionesMovilView } from '../../packages/fiscal-gt/1.2.0/modules/retenciones/RetencionesMovilView.js';
-import { ModalesEnVentana } from '../../packages/fiscal-gt/1.2.0/shared/ui/Modal.js';
-import { ToastHost } from '../../packages/fiscal-gt/1.2.0/shared/ui/Toast.js';
-import { ConfiguracionFiscalModal } from '../../packages/fiscal-gt/1.2.0/modules/libroFiscal/LibroFiscal.js';
+import '../../packages/fiscal-gt/1.3.0/styles/theme.css';
+import '../../packages/fiscal-gt/1.3.0/styles/retenciones-movil.css';
+import { RetencionesPage } from '../../packages/fiscal-gt/1.3.0/modules/retenciones/RetencionesPage.js';
+import { RetencionesMovilView } from '../../packages/fiscal-gt/1.3.0/modules/retenciones/RetencionesMovilView.js';
+import { ModalesEnVentana } from '../../packages/fiscal-gt/1.3.0/shared/ui/Modal.js';
+import { ToastHost } from '../../packages/fiscal-gt/1.3.0/shared/ui/Toast.js';
+import { ConfiguracionFiscalModal } from '../../packages/fiscal-gt/1.3.0/modules/libroFiscal/LibroFiscal.js';
 const Personal = React.lazy(() =>
-  import('../../packages/fiscal-gt/1.2.0/modules/rrhh/RrhhPage.js').then((m) => ({ default: m.RrhhPage })),
+  import('../../packages/fiscal-gt/1.3.0/modules/rrhh/RrhhPage.js').then((m) => ({ default: m.RrhhPage })),
 );
 export default function FiscalGT({
   tab,
@@ -40,7 +40,7 @@ export default function FiscalGT({
         if (r.error) throw r.error;
         if (!r.data) throw Error('RRHH requiere autorización sobre todas las sedes.');
         conectar(x, account, guardar, data, setMovil);
-        await (await import('../../packages/fiscal-gt/1.2.0/shared/lib/empresasRrhh.js')).cargarEmpresasRrhh(true);
+        await (await import('../../packages/fiscal-gt/1.3.0/shared/lib/empresasRrhh.js')).cargarEmpresasRrhh(true);
         if (!activo) return;
       }
       if (!activo) return;

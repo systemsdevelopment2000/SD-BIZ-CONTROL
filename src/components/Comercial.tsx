@@ -1,9 +1,14 @@
-import { MenuInventario } from '../../packages/fiscal-gt/1.2.0/modules/inventario/DepositoMinaMovilView.js';
+import { DatosDespacho, Expediente, Tablero } from './SalidasGT';
+import {
+  actoresDeAccion,
+  filtrarHistorico,
+} from '../../packages/fiscal-gt/1.3.0/modules/salidas/historicoSolicitudes.js';
+import { MenuInventario } from '../../packages/fiscal-gt/1.3.0/modules/inventario/DepositoMinaMovilView.js';
 import React, { useState } from 'react';
 import { Productos, usd, telefono } from './Catalogo';
 import type { Estado, Guardar } from '../services/operaciones';
-import '../../packages/fiscal-gt/1.2.0/styles/surtidor.css';
-import '../../packages/fiscal-gt/1.2.0/styles/theme.css';
+import '../../packages/fiscal-gt/1.3.0/styles/surtidor.css';
+import '../../packages/fiscal-gt/1.3.0/styles/theme.css';
 type Props = { x: Estado; guardar: Guardar; escribir: boolean };
 function Enviar({
   guardar,
@@ -286,23 +291,34 @@ export function Movimientos({
   dinero,
   movil = false,
   aprobar,
+  editar,
   nuevo,
-}: Props & { aprobar: boolean; nuevo: boolean; dinero: boolean; movil?: boolean }) {
+}: Props & { editar: boolean; aprobar: boolean; nuevo: boolean; dinero: boolean; movil?: boolean }) {
   const [op, elegir] = useState(''),
     [lineas, cambiar] = useState([0]);
   const sede = (id: string) => x.sedes.find((s) => s.id === id)?.nombre || 'Otra sede';
   const [filtro, filtrar] = useState(''),
     [texto, buscar] = useState('');
+  const [actor, autor] = useState(''),
+    [desde, inicio] = useState(''),
+    [hasta, fin] = useState(''),
+    [tablero, mostrar] = useState(false);
+  const solicitudes = x.movimientos.flatMap((m) => (m.solicitud ? [m.solicitud] : []));
+  const filtradas = new Set(
+    filtrarHistorico(solicitudes, { actor, desde, hasta, texto }).map((s: { id: string }) => s.id),
+  );
   const historial = x.movimientos
+    .filter((m) => !(actor || desde || hasta) || filtradas.has(m.id))
     .filter((m) =>
       op === 'retornos'
         ? m.estado === 'Temporal'
         : op === 'recepcion' ||
           ((!filtro || m.estado === filtro) &&
-            [m.motivo, m.tipo, m.id, ...m.items.map((i) => i.nombre)]
-              .join(' ')
-              .toLowerCase()
-              .includes(texto.toLowerCase())),
+            (filtradas.has(m.id) ||
+              [m.motivo, m.tipo, m.id, ...m.items.map((i) => i.nombre)]
+                .join(' ')
+                .toLowerCase()
+                .includes(texto.toLowerCase()))),
     )
     .filter((m) => !movil || ['salida', 'entrada', 'traslado'].includes(m.tipo))
     .filter((m) => (op === 'recepcion' ? m.destino === x.sede.id && m.estado === 'En tránsito' : true));
@@ -373,6 +389,8 @@ export function Movimientos({
             fin={() => elegir('')}
             label={(['salida', 'traslado'].includes(op) ? 'Solicitar · ' : 'Confirmar · ') + etiquetas[op]}
             datos={(f) => ({
+              ...Object.fromEntries(f),
+              consumo_interno: f.has('consumo_interno'),
               motivo: f.get('motivo'),
               destino: f.get('destino'),
               temporal: f.has('temporal'),
@@ -449,10 +467,40 @@ export function Movimientos({
                   ))}
               </select>
             )}
-            <input required name="motivo" maxLength={500} placeholder="Motivo, responsable o referencia" />
+            {['salida', 'traslado'].includes(op) && <DatosDespacho />}
+            <input
+              required
+              name="motivo"
+              minLength={op === 'salida' ? 3 : 1}
+              maxLength={500}
+              placeholder="Motivo, responsable o referencia"
+            />
           </Enviar>
         )}
         <p>El material se descuenta al ejecutar una solicitud aprobada.</p>
+        {!movil && (
+          <>
+            <div className="fila">
+              <button aria-pressed={tablero} onClick={() => mostrar(!tablero)}>
+                Tablero de solicitudes
+              </button>
+            </div>
+            {tablero && (
+              <Tablero
+                lista={solicitudes}
+                abrir={(id) => {
+                  filtrar('');
+                  autor('');
+                  inicio('');
+                  fin('');
+                  buscar(id);
+                  elegir('');
+                  mostrar(false);
+                }}
+              />
+            )}
+          </>
+        )}
         <details open={!movil || op === 'recepcion' || op === 'retornos'}>
           <summary>Solicitudes y movimientos · {historial.length}</summary>
           {!['recepcion', 'retornos'].includes(op) && (
@@ -463,6 +511,22 @@ export function Movimientos({
                 value={texto}
                 onChange={(e) => buscar(e.target.value)}
               />
+              <select value={actor} aria-label="Responsable de la acción" onChange={(e) => autor(e.target.value)}>
+                <option value="">Todas las personas</option>
+                {actoresDeAccion(solicitudes, (a: string) => a).map((p: { email: string; nombre: string }) => (
+                  <option value={p.email} key={p.email}>
+                    {p.nombre}
+                  </option>
+                ))}
+              </select>
+              <label>
+                Acción desde
+                <input type="date" value={desde} onChange={(e) => inicio(e.target.value)} />
+              </label>
+              <label>
+                Hasta
+                <input type="date" value={hasta} onChange={(e) => fin(e.target.value)} />
+              </label>
               <select value={filtro} aria-label="Estado" onChange={(e) => filtrar(e.target.value)}>
                 <option value="">Todos los estados</option>
                 {[...new Set(x.movimientos.map((m) => m.estado))].map((e) => (
@@ -488,9 +552,45 @@ export function Movimientos({
                   {p.cantidad_recibida != null && ' · Recibido ' + p.cantidad_recibida} {p.motivo}
                 </p>
               ))}
+              <Expediente almacen={sede(m.origen)} m={m} escribir={escribir} logo={x.sede.empresa.logotipoUrl} />
               {m.temporal && <b>Salida temporal</b>}
               {m.origen === x.sede.id && ['Por aprobar', 'Aprobada'].includes(m.estado) && (
                 <div className="fila">
+                  {editar && (
+                    <details key={m.solicitud?.historial.length}>
+                      <summary>Editar y solicitar nueva aprobación</summary>
+                      <Enviar
+                        op="editarSalida"
+                        guardar={guardar}
+                        datos={(f) => ({
+                          id: m.id,
+                          motivo: f.get('motivo'),
+                          nota: f.get('nota'),
+                          cantidades: f.getAll('cantidad').map(Number),
+                        })}
+                      >
+                        {m.items.map((p, i) => (
+                          <label key={i}>
+                            {p.nombre}
+                            <input
+                              name="cantidad"
+                              type="number"
+                              min=".0001"
+                              step=".0001"
+                              required
+                              defaultValue={p.cantidad}
+                            />
+                          </label>
+                        ))}
+                        <input required name="motivo" defaultValue={m.motivo} />
+                        <input
+                          name="nota"
+                          placeholder="Nota de entrega"
+                          defaultValue={m.solicitud?.nota_entrega || ''}
+                        />
+                      </Enviar>
+                    </details>
+                  )}
                   {aprobar && m.estado === 'Por aprobar' && (
                     <Enviar op="aprobar" guardar={guardar} datos={() => ({ id: m.id })} label="Aprobar" />
                   )}
@@ -498,9 +598,11 @@ export function Movimientos({
                     <Enviar
                       op="cancelar"
                       guardar={guardar}
-                      datos={() => ({ id: m.id })}
+                      datos={(f) => ({ id: m.id, motivo: f.get('motivo') })}
                       label="Cancelar solicitud"
-                    />
+                    >
+                      <input name="motivo" placeholder="Motivo de cancelación" required maxLength={500} />
+                    </Enviar>
                   )}
                   {escribir && m.estado === 'Aprobada' && (
                     <Enviar

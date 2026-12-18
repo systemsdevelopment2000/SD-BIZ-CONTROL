@@ -23,6 +23,7 @@ try {
     'comercial',
     'rrhh-1.0',
     'pagos-rrhh',
+    'salidas-gt',
   ]) {
     if (
       file === 'gt-1.0.0' &&

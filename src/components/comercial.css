@@ -210,3 +210,30 @@
   border-radius: 14px;
   padding-bottom: 6px;
 }
+
+.biz .tablero {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(185px, 1fr));
+  overflow: auto;
+  gap: 12px;
+  align-items: start;
+}
+.biz .tablero section {
+  background: #eff5fa;
+  padding: 12px;
+}
+.biz .tablero button {
+  text-align: left;
+  background: white;
+  border: 1px solid #cedeea;
+  color: #173b55;
+}
+.biz .tablero button:hover {
+  border-color: #09547a;
+}
+.biz .gt-fiscal {
+  background: var(--bg-0);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 10px;
+}

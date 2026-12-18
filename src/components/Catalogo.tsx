@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MessageCircle, Package, Search, Store } from 'lucide-react';
-import { coincideBusquedaProducto } from '../../packages/fiscal-gt/1.2.0/modules/inventario/busquedaProductos.js';
+import { coincideBusquedaProducto } from '../../packages/fiscal-gt/1.3.0/modules/inventario/busquedaProductos.js';
 import './comercial.css';
 export const usd = (v: number) => v.toLocaleString('es-VE', { style: 'currency', currency: 'USD' });
 export const telefono = (tel: string) => (tel || '').replace(/\D/g, '').replace(/^0(?=\d{10}$)/, '58');

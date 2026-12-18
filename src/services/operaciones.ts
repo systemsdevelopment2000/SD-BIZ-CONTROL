@@ -34,6 +34,20 @@ interface Compra {
   retenido: number | null;
   numeroComprobante: string | null;
 }
+export interface SolicitudGT {
+  id: string;
+  codigo: string;
+  estado: string;
+  solicitante: string;
+  unidad_solicitante?: string;
+  motivo: string;
+  nota_entrega?: string;
+  chofer_nombre?: string;
+  vehiculo_placa?: string;
+  direccion_destino?: string;
+  creado?: string;
+  historial: { actor: string; at: string; evento: string; motivo: string }[];
+}
 export interface Estado {
   crm: {
     id: string;
@@ -56,6 +70,10 @@ export interface Estado {
   fondos: { moneda: string; saldo: number }[];
   movimientos: {
     id: string;
+    registrado_por?: string;
+    adjuntos: number;
+    solicitud?: SolicitudGT;
+    pase?: { duracion_min?: number };
     temporal: boolean;
     ejecutado_en?: string;
     origen: string;
@@ -65,7 +83,17 @@ export interface Estado {
     motivo: string;
     fecha: string;
     cierre?: string;
-    items: { nombre: string; cantidad: number; lote?: string; cantidad_recibida?: number; motivo?: string }[];
+    items: {
+      producto_id?: string;
+      producto_sku?: string;
+      precio_unit?: number;
+      unidad?: string;
+      nombre: string;
+      cantidad: number;
+      lote?: string;
+      cantidad_recibida?: number;
+      motivo?: string;
+    }[];
   }[];
 
   lotes: { nombre: string; numero_lote: string; fecha_vencimiento: string; cantidad_disponible: number }[];

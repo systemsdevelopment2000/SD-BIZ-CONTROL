@@ -1,9 +1,15 @@
+import {
+  exigeMotivoSalida,
+  MOTIVO_SALIDA_MINIMO,
+  MSG_MOTIVO_SALIDA,
+} from '../packages/fiscal-gt/1.3.0/modules/salidas/salidas.repository.js';
 import { randomUUID } from 'node:crypto';
-import { validarConteo } from '../packages/fiscal-gt/1.2.0/modules/inventario/recepcionDetalleTraslado.js';
-import { efectosInventario } from '../packages/fiscal-gt/1.2.0/modules/salidas/salidaTemporalAjuste.js';
+import { validarConteo } from '../packages/fiscal-gt/1.3.0/modules/inventario/recepcionDetalleTraslado.js';
+import { efectosInventario } from '../packages/fiscal-gt/1.3.0/modules/salidas/salidaTemporalAjuste.js';
 export const acciones = {
   crm: 'clientes',
   publicar: 'catalogo',
+  editarSalida: 'salidas',
   aprobar: 'salidas',
   cancelar: 'salidas',
   ejecutar: 'salidas',
@@ -55,7 +61,7 @@ export async function leerComercial({ allowed, rows, e, a }) {
       : [],
     movimientos: allowed('salidas', 'finanzas')
       ? await rows(
-          `select id,origen,destino,tipo,estado,motivo,items,fecha,cierre,temporal,ejecutado_en from sd_movimientos
+          `select id,origen,destino,tipo,estado,motivo,items,fecha,cierre,temporal,ejecutado_en,(select nombre_completo from usuarios where id=sd_movimientos.usuario_id) registrado_por,(select to_jsonb(g) from solicitudes_salida g where g.id=sd_movimientos.id) solicitud,(select to_jsonb(t) from salidas_temporales t where t.id=sd_movimientos.id) pase,(select count(*) from salidas_adjuntos ad where ad.ref_id=sd_movimientos.id) adjuntos from sd_movimientos
  where empresa_id=$1 and (origen=$2 or destino=$2) and case when tipo in ('ingreso','egreso','traspaso') then $3::boolean else $4::boolean end order by fecha desc`,
           e,
           a,
@@ -127,6 +133,26 @@ export async function comercial({
     cerrar = ['recepcion', 'retorno'].includes(op);
   const ejecutar = op === 'ejecutar',
     solicitud = ['salida', 'traslado'].includes(op);
+  if (op === 'editarSalida') {
+    const m = await one(
+      "select * from sd_movimientos where empresa_id=$1 and origen=$2 and id=$3 and tipo in ('salida','traslado') for update",
+      e,
+      a,
+      d.id,
+    );
+    check(m && ['Por aprobar', 'Aprobada'].includes(m.estado), 'Solicitud no editable.', 409);
+    const motivo = str(d.motivo, 500);
+    check(!exigeMotivoSalida(m.tipo, 'material') || motivo.length >= MOTIVO_SALIDA_MINIMO, MSG_MOTIVO_SALIDA);
+    const items = m.items.map((p, i) => ({ ...p, cantidad: number(d.cantidades?.[i], 0.0001) }));
+    await query(
+      "update sd_movimientos set estado='Por aprobar',aprobado_por=null,aprobado_en=null,motivo=$1,items=$2,ficha=$3 where id=$4",
+      motivo,
+      JSON.stringify(items),
+      JSON.stringify({ ...m.ficha, editor: uid, nota_entrega: d.nota ? str(d.nota, 500) : null }),
+      m.id,
+    );
+    return finish(table, m.id);
+  }
   if (ejecutar || op === 'aprobar' || op === 'cancelar') {
     const m = await one(
       "select * from sd_movimientos where empresa_id=$1 and origen=$2 and id=$3 and tipo in ('salida','traslado') for update",
@@ -137,12 +163,19 @@ export async function comercial({
     check(m && ['Por aprobar', 'Aprobada'].includes(m.estado), 'Solicitud no disponible.', 409);
     if (!ejecutar) {
       check(op === 'cancelar' || m.estado === 'Por aprobar', 'Ya se aprobó.', 409);
-      await query(
-        'update sd_movimientos set estado=$1,aprobado_por=$2 where id=$3',
-        op === 'aprobar' ? 'Aprobada' : 'Cancelada',
-        uid,
-        m.id,
-      );
+      if (op === 'aprobar')
+        await query(
+          "update sd_movimientos set estado='Aprobada',aprobado_por=$1,aprobado_en=now() where id=$2",
+          uid,
+          m.id,
+        );
+      else
+        await query(
+          "update sd_movimientos set estado='Cancelada',cancelado_por=$1,razon_cancelacion=$2 where id=$3",
+          uid,
+          str(d.motivo, 500),
+          m.id,
+        );
       return finish(table, m.id);
     }
     check(m.estado === 'Aprobada', 'Primero se debe aprobar la solicitud.', 409);
@@ -246,7 +279,7 @@ export async function comercial({
     check(Array.isArray(d.items) && d.items.length && d.items.length <= 100, 'Selecciona los productos.');
     for (const it of d.items) {
       const p = await one(
-        "select id producto_id,nombre,maneja_lotes from productos where empresa_id=$1 and id=$2 and activo and tipo_producto='BIEN' for update",
+        "select id producto_id,nombre,maneja_lotes,codigo_interno producto_sku,precio_venta_usd precio_unit,(select codigo from unidades_medida where id=productos.unidad_medida_id) unidad from productos where empresa_id=$1 and id=$2 and activo and tipo_producto='BIEN' for update",
         e,
         it.id,
       );
@@ -273,6 +306,21 @@ export async function comercial({
       check(!qty, 'Lotes vigentes insuficientes.');
     }
     if (solicitud) {
+      check(!exigeMotivoSalida(op, 'material') || motivo.length >= MOTIVO_SALIDA_MINIMO, MSG_MOTIVO_SALIDA);
+      const ficha = { consumo_interno: op === 'salida' && d.consumo_interno === true };
+      for (const k of [
+        'solicitante',
+        'unidad_solicitante',
+        'chofer_nombre',
+        'chofer_cedula',
+        'vehiculo_placa',
+        'vehiculo_descripcion',
+        'direccion_despacho',
+        'direccion_destino',
+        'fecha_entrega',
+        'nota_entrega',
+      ])
+        if (d[k]) ficha[k] = str(d[k], 500);
       await insert(table, {
         id,
         empresa_id: e,
@@ -280,6 +328,7 @@ export async function comercial({
         destino,
         usuario_id: uid,
         tipo: op,
+        ficha: JSON.stringify(ficha),
         estado: 'Por aprobar',
         temporal: op === 'salida' && !!d.temporal,
         motivo,

@@ -1,10 +1,10 @@
-import { conceptosDeFilaGt } from '../packages/fiscal-gt/1.2.0/conceptos.js';
+import { conceptosDeFilaGt } from '../packages/fiscal-gt/1.3.0/conceptos.js';
 import {
   enBolivares,
   calcularRetencionIva,
   calcularRetencionIslr,
   CONFIG_RETENCION_DEFECTO,
-} from '../packages/fiscal-gt/1.2.0/modules/libroFiscal/retencionesCalculo.js';
+} from '../packages/fiscal-gt/1.3.0/modules/libroFiscal/retencionesCalculo.js';
 import { round } from './libro.js';
 export async function conceptos(rows) {
   return (await rows('select * from retenciones_conceptos where activo order by orden,codigo'))

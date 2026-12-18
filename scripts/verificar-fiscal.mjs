@@ -1,3 +1,4 @@
+import { verificarContratoGT } from '../scripts/contrato-gt.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import { join } from 'node:path';
 import pg from 'pg';
 import { connection } from '../server/postgres.js';
 
-const dir = 'packages/fiscal-gt/1.2.0';
+const dir = 'packages/fiscal-gt/1.3.0';
 const { fuentes, hashes, sql, rev } = JSON.parse(await readFile(join(dir, 'manifest.json')));
 async function comprobar(archivo, esperado) {
   const text = (await readFile(archivo, 'utf8')).replaceAll('\r', '');
@@ -23,6 +24,7 @@ if (process.env.DATABASE_URL) {
   try {
     await c.connect();
     await c.query('begin read only');
+    console.log(await verificarContratoGT(c));
     const {
       rows: [r],
     } = await c.query(`select

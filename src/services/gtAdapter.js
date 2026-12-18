@@ -59,7 +59,9 @@ export function useRealtime(tablas, callback, { enabled = true } = {}) {
     if (!enabled) return;
     const refresh = () => ref.current();
     const channel = supabase.channel('libro-' + crypto.randomUUID());
-    for (const table of key.split(',').filter((t) => /^(retenc|rrhh_|personal|anticipos_|nomina_|minuta)/.test(t)))
+    for (const table of key
+      .split(',')
+      .filter((t) => /^(retenc|salidas_adjuntos|rrhh_|personal|anticipos_|nomina_|minuta)/.test(t)))
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, refresh);
     channel.subscribe();
     window.addEventListener('focus', refresh);
@@ -69,7 +71,7 @@ export function useRealtime(tablas, callback, { enabled = true } = {}) {
     };
   }, [key, enabled]);
 }
-export const previewPdf = (doc, name) => doc.save(name);
+export const previewPdf = (doc, name) => (typeof window === 'undefined' ? doc.output() : doc.save(name));
 export const previewArchivo = (url) => window.open(url, '_blank', 'noopener,noreferrer');
 export function previewExcelArchivo(bytes, name) {
   const a = document.createElement('a');
@@ -95,7 +97,7 @@ export function playNotificationSound() {
   osc.stop(ctx.currentTime + 0.1);
 }
 export const loadLogoPdfDataUrl = async () =>
-  source.sede.empresa.logotipoUrl?.startsWith('data:image/') ? source.sede.empresa.logotipoUrl : null;
+  source?.sede.empresa.logotipoUrl?.startsWith('data:image/') ? source.sede.empresa.logotipoUrl : null;
 export async function loadLogoPdfEmpresa(clave) {
   const logo = registro.find((r) => r.clave === clave)?.logoPdf;
   if (!logo) return loadLogoPdfDataUrl();
@@ -309,3 +311,5 @@ export const asegurarConductorDesdePersonal = async (id) =>
   leer(supabase.from('sd_conductores').select('personal_id').eq('personal_id', id).maybeSingle());
 export const sincronizarEstadoConductor = async (id, activo) =>
   leer(supabase.from('sd_conductores').update({ activo }).eq('personal_id', id));
+
+export const resolverQuien = async () => quienSync;

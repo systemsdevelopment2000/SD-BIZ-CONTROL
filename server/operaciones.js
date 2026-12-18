@@ -340,7 +340,11 @@ export async function operar(db, authId, input) {
       allowed(modules[op]) &&
       (admin ||
         perms[modules[op]]?.[
-          ['nota', 'cancelar', 'aprobar'].includes(op) ? 'anular' : op === 'publicar' ? 'editar' : 'crear'
+          ['nota', 'cancelar', 'aprobar'].includes(op)
+            ? 'anular'
+            : ['editarSalida', 'publicar'].includes(op)
+              ? 'editar'
+              : 'crear'
         ] === true),
     'Operación sin permiso.',
     403,
