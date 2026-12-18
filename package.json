@@ -11,7 +11,13 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
-    "verificar:totales-version": "node scripts/verificar-version-totales.mjs"
+    "verificar:totales-version": "node scripts/verificar-version-totales.mjs",
+    "postinstall": "node scripts/core.mjs",
+    "prebuild": "node scripts/core.mjs --verify",
+    "predev": "node scripts/core.mjs --verify",
+    "core:private":"node scripts/privacidad.mjs",
+    "core:verify": "node scripts/core.mjs --verify",
+    "core:update": "node scripts/core.mjs --pin"
   },
   "dependencies": {
     "@sd/totales-venta": "file:packages/totales-venta/releases/sd-totales-venta-0.1.0.tgz",

@@ -1,0 +1,31 @@
+{
+  "repository": "systemsdevelopment2000/SD-CORE",
+  "commit": "5ff9c58e94680945bea0ffae0334ec913640a3c1",
+  "version": "1.0.0",
+  "sha256": "02cabedcc4c212de0a2101ce203a4a970df18927d76b171fa9e0d14ccb74013f",
+  "modules": {
+    "auditoria": "1.0.0",
+    "autenticacion": "1.0.0",
+    "catalogo": "1.0.0",
+    "compras": "1.0.0",
+    "contabilidad": "1.0.0",
+    "crm": "1.0.0",
+    "design-system": "1.0.0",
+    "empresas": "1.0.0",
+    "facturacion": "1.0.0",
+    "gt": "1.0.0",
+    "impuestos": "1.0.0",
+    "inventario": "1.0.0",
+    "inventario-movil": "1.0.0",
+    "nomina": "1.0.0",
+    "notas-credito": "1.0.0",
+    "plataforma": "1.0.0",
+    "reportes": "1.0.0",
+    "retenciones": "1.0.0",
+    "rrhh": "1.0.0",
+    "salidas-traslados": "1.0.0",
+    "tesoreria": "1.0.0",
+    "totales-venta": "0.1.0",
+    "usuarios-permisos": "1.0.0"
+  }
+}

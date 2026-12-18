@@ -41,6 +41,9 @@ export default defineConfig(({ mode }) => {
         }
       }
     ],
-    server: { port: 5173, host: true }
+    server: {
+      port: 5173, host: true,
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.sd-core/**', '**/server/**', '**/database/**', '**/scripts/**', '**/api/**'] }
+    }
   };
 });

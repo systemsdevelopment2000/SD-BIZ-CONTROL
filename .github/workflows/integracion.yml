@@ -1,0 +1,30 @@
+name: SD-BIZ y SD-CORE
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integracion:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: sd-core-read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Instalar la versión privada
+        env:
+          SD_CORE_DEPLOY_KEY: ${{ secrets.SD_CORE_DEPLOY_KEY }}
+        run: node scripts/core.mjs
+      - name: Verificar aislamiento del producto
+        run: node scripts/privacidad.mjs
+      - run: npm ci --no-audit --no-fund
+      - name: Probar las migraciones y los módulos en una base aislada
+        run: npm test > "$RUNNER_TEMP/pruebas.txt" 2>&1 && tail -n 8 "$RUNNER_TEMP/pruebas.txt"
+      - name: Compilar y verificar el núcleo
+        run: npm run build > "$RUNNER_TEMP/build.txt" 2>&1 && tail -n 1 "$RUNNER_TEMP/build.txt"

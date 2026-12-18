@@ -32,14 +32,14 @@ async function verifyVersion(expected) {
 }
 
 try {
-  for (const path of ['package.json', 'package-lock.json', 'tsconfig.json', 'src', 'tests', 'api', 'database', 'server', 'scripts','packages/fiscal-gt', packagePath]) {
+  for (const path of ['product.config.js','sd-core.lock.json','.sd-core','package.json', 'package-lock.json', 'tsconfig.json', 'src', 'tests', 'api', 'database', 'server', 'scripts','packages/fiscal-gt', packagePath]) {
     await cp(join(root, path), join(temporary, path), {
       recursive: true,
       filter: source => basename(source) !== 'dist' && basename(source) !== 'node_modules'
     });
   }
 
-  runNpm('ci', '--offline', '--no-audit');
+  runNpm('ci', '--offline', '--no-audit', '--ignore-scripts');
   await verifyVersion('0.1.0');
 
   const manifest = packagePath + '/package.json';
@@ -49,10 +49,10 @@ try {
   const previous = await readFile(changelog, 'utf8');
   await writeFile(changelog, previous.replace('## 0.1.0', '## 0.1.1\n\n- Demostración local de una actualización compatible.\n\n## 0.1.0'));
   runNpm('pack', './' + packagePath, '--pack-destination', './' + packagePath + '/releases');
-  runNpm('install', artifact('0.1.1'), '--offline', '--no-audit');
+  runNpm('install', artifact('0.1.1'), '--offline', '--no-audit', '--ignore-scripts');
   await verifyVersion('0.1.1');
 
-  runNpm('install', artifact('0.1.0'), '--offline', '--no-audit');
+  runNpm('install', artifact('0.1.0'), '--offline', '--no-audit', '--ignore-scripts');
   await verifyVersion('0.1.0');
   console.log('Adopción y reversión verificadas en una copia temporal.');
 } finally {

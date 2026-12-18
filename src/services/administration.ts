@@ -35,6 +35,7 @@ export interface Profile {
 }
 
 export interface SessionData {
+  plan?:WorkspaceMode;
   profile: Profile;
   admin: boolean;
   mustChangePassword: boolean;

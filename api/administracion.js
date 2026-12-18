@@ -1,3 +1,4 @@
+import {version as coreVersion} from '../server/productLine.js';
 import { operaciones, disponible } from '../server/postgres.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
@@ -18,7 +19,7 @@ export default async function handler(req, res) {
     const ok=Boolean((process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL) &&
       (process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY) &&
       (process.env.VITE_SUPABASE_ANON_KEY||process.env.SUPABASE_ANON_KEY)) && await disponible();
-    return res.status(ok?200:503).json({ok});
+    return res.status(ok?200:503).json({ok,coreVersion});
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido.' });
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -96,7 +97,9 @@ export default async function handler(req, res) {
       return res.json({ ok: true });
     }
 
+    const license = async()=>checked(await db.from('sd_suscripcion').select('plan').eq('singleton',true).single()).plan;
     if (action === 'saveWorkspaceMode') {
+      if(input.mode==='pro'&&await license()!=='pro')invalid('El plan no incluye Pro.',403);
       if (input.mode !== 'lite' && input.mode !== 'pro') invalid('Modo inválido.');
       checked(await db.rpc('sd_guardar_modo', { p_usuario: profile.id, p_modo: input.mode }));
       return res.json({ ok: true });
@@ -106,7 +109,7 @@ export default async function handler(req, res) {
       const config = checked(await db.from('config').select('valor').eq('clave', 'empresa').maybeSingle());
       const role = profile.rol_id && checked(await db.from('roles_permisos').select('permisos').eq('rol_id', profile.rol_id).maybeSingle());
       return res.json({
-        profile, admin, company: admin ? config?.valor : undefined, permissions: role?.permisos || {},
+        profile, admin, plan:await license(), company: admin ? config?.valor : undefined, permissions: role?.permisos || {},
         mustChangePassword: false,
         lastSignIn: auth.data.user.last_sign_in_at
       });
@@ -125,6 +128,7 @@ export default async function handler(req, res) {
 
     if (!admin) invalid('Se requiere un rol administrador.', 403);
 
+    if(['directory','saveRole','deleteRole','savePermissions','createUser','editUser','userStatus','resetPassword'].includes(action)&&await license()!=='pro')invalid('El plan no incluye gestión de usuarios.',403)
     if (action === 'directory') {
       const [users, roles, permissions] = await Promise.all([
         db.from('usuarios').select('*, roles(clave,nombre)').order('nombre_completo').limit(10000),

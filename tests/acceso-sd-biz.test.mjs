@@ -33,6 +33,7 @@ before(() => {
     const output = (value, status = 200) => Response.json(value, {status});
     const { pathname } = url;
     switch (pathname) {
+      case '/rest/v1/sd_suscripcion':return output({plan:'pro'});
       case '/rest/v1/usuarios':
         if (url.searchParams.has('usuario') && url.searchParams.get('usuario') !== 'eq.administrador') return output([]);
         if (url.searchParams.has('email') && url.searchParams.get('email') !== 'eq.' + email) return output([]);

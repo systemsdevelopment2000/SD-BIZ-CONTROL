@@ -1,3 +1,4 @@
+import { product } from '../../services/productLine';
 import React from 'react';
 import {
   LayoutDashboard,
@@ -92,12 +93,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <>
             <div className="flex items-center space-x-3 overflow-hidden">
               <img
-                src="/logo.png"
-                alt="SD BIZ CONTROL"
+                src={product.brand.logo}
+                alt={product.brand.name}
                 className="w-10 h-10 object-contain drop-shadow-[0_0_12px_rgba(5,228,253,0.5)]"
               />
               <div className="flex flex-col">
-                <span className="font-black text-sm text-white tracking-tight leading-none">SD BIZ CONTROL</span>
+                <span className="font-black text-sm text-white tracking-tight leading-none">{product.brand.name}</span>
                 <span className="text-[8px] font-black text-cyan-400 tracking-[0.2em] uppercase mt-1">
                   CONTROL EMPRESARIAL
                 </span>
@@ -119,7 +120,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             title="Expandir menú lateral"
           >
             <img
-              src="/logo.png"
+              src={product.brand.logo}
               alt="SD"
               className="w-9 h-9 object-contain drop-shadow-[0_0_8px_rgba(5,228,253,0.5)]"
             />
@@ -169,7 +170,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {!isCollapsed ? (
         <div className="p-3 border-t border-cyan-500/15 relative overflow-hidden text-center">
           <div className="absolute -bottom-6 -left-6 w-36 h-20 bg-cyan-500/20 rounded-full blur-xl pointer-events-none" />
-          <p className="text-[10px] font-bold text-slate-300">SD BIZ CONTROL v1.0.0</p>
+          <p className="text-[10px] font-bold text-slate-300">{product.brand.name} v1.0.0</p>
           <p className="text-[9px] text-cyan-400/80 font-medium">© Systems Development</p>
         </div>
       ) : (

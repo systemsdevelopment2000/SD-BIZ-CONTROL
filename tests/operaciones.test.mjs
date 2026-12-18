@@ -47,7 +47,7 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
       'rol-api',
       ...(i === 0 ? ['gt-1.0.0'] : []),
       'ampliacion',
-      'fiscal-sd',
+      'planes','fiscal-sd',
       'gt-1.1.0',
       'fiscal-enlaces',
       'comercial',
@@ -109,7 +109,21 @@ test('PostgreSQL • compras, facturación, caja, inventario, cartera, roles y r
   };
   almacenId = (await call('empresa', company)).id;
   const { sede, fecha } = await call('leer');
-  assert.equal(sede.empresa.esAgentePercepcionIGTF, true);
+  assert.equal(sede.empresa.esAgentePercepcionIGTF,true)
+  assert.equal((await call('leer')).plan,'pro')
+  await assert.rejects(q("update sd_suscripcion set plan='lite'"),/permission denied/)
+  await db.exec("reset role;update sd_suscripcion set plan='lite';set role sd_biz_api")
+  const lite=await call('leer')
+  assert.equal(lite.plan,'lite')
+  for(const campo of ['asientos','cuentas','compras','proveedores','usuarios','conceptos'])assert.deepEqual(lite[campo],[])
+  for(const op of ['compra','cobro','pago','proveedor','egreso','traspaso','empresa'])await assert.rejects(call(op),e=>e.httpStatus===403)
+  await db.exec('reset role;set role authenticated')
+  await q("select set_config('test.uid',$1,false)", [auth])
+  assert.deepEqual(await q('select * from rrhh_empresas'),[])
+  assert.equal((await q("select sd_fiscal_permiso('ver') permitido"))[0].permitido,false)
+  await assert.rejects(q("insert into personal(nombre) values('No disponible')"),/row-level security/)
+  await db.exec("reset role;update sd_suscripcion set plan='pro';set role sd_biz_api")
+
   await call('tasa', { tasa: 93.1587 });
   const tercero = { nombre: 'Test', rif: 'J000000001', telefono: '123', direccion: 'Calle', diasCredito: 15 };
   const clienteId = (await call('cliente', tercero)).id,

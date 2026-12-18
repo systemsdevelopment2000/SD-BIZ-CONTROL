@@ -1,8 +1,10 @@
 # Catálogo de módulos compartidos
 
+Consulta la [instalación y publicación de SD-CORE](linea-productos.md). El inventario completo de módulos y versiones está en [sd-core.lock.json](../sd-core.lock.json). Las rutas de los módulos corresponden al árbol instalado.
+
 | Módulo | Fuente | Contrato y versión adoptada | Consumidores |
 | --- | --- | --- | --- |
-| Totales de venta | `packages/totales-venta` | [Contrato público](../packages/totales-venta/README.md), [cambios](../packages/totales-venta/CHANGELOG.md), `0.1.0` fijada en el lockfile de SD-BIZ | Facturación y POS de SD-BIZ, a través de `src/services/fiscalEngine.ts`, y el servidor en `server/operaciones.js` para recalcular ventas y compras sin percepción en compras. MGG y GT siguen como referencias sin adopción. |
+| Totales de venta | `packages/totales-venta` | Contrato y cambios en la instalación privada, [cambios](../packages/totales-venta/CHANGELOG.md), `0.1.0` fijada en el lockfile de SD-BIZ | Facturación y POS de SD-BIZ, a través de `src/services/fiscalEngine.ts`, y el servidor en `server/operaciones.js` para recalcular ventas y compras sin percepción en compras. MGG y GT siguen como referencias sin adopción. |
 | Retenciones GT | Golden-Touch-1127-CA, revisión 3f776a84e3d240024e14f12969aced55f49983ab | [Contrato fiscal 1.3.0](fiscal-gt.md), distribución en packages/fiscal-gt con huellas de fuentes, módulos y migraciones | Escritorio, móvil, compras y tesorería de SD-BIZ. GT sigue siendo la referencia de solo lectura. |
 | RRHH, inventario móvil y salidas | Misma revisión de GT | [Adaptadores y migración](ampliacion.md), versión 1.3.0 | SD-BIZ instala RRHH, el menú móvil y las reglas compartidas de movimientos. CRM y tienda usan el contrato propio de SD-BIZ. |
 

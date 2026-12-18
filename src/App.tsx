@@ -1,3 +1,4 @@
+import {product,allows} from './services/productLine';
 import { demoPartidas } from './services/demoPartidas';
 import { useOperaciones } from './services/operaciones';
 import { EmpresaForm, Operaciones } from './components/Operaciones';
@@ -202,7 +203,8 @@ export const App: React.FC = () => {
     void supabase.auth.signOut();
   };
 
-  const mode = currentUser?.demo ? demoMode : (account?.profile.modo_interfaz ?? 'pro');
+  const plan=live?.plan??account?.plan??'pro'
+  const mode = currentUser?.demo ? demoMode : plan==='lite'?'lite':(account?.profile.modo_interfaz ?? 'pro');
   const cambiarModo = async (next: WorkspaceMode) => {
     if (modePending || next === mode) return;
     setModeError('');
@@ -229,29 +231,9 @@ export const App: React.FC = () => {
     setActiveTab((tab) => (allowsWorkspaceTab(next, tab) ? tab : 'dashboard'));
   };
 
-  const canView = (tab: TabType) => {
-    if (!allowsWorkspaceTab(mode, tab)) return false;
-    if (tab === 'dashboard' || tab === 'help' || tab === 'settings') return true;
-    if (tab === 'users') return Boolean(account?.admin);
-    if (currentUser?.demo && ['transfers', 'rrhh', 'catalog', 'taxes'].includes(tab)) return false;
-    if (account?.admin || currentUser?.demo) return true;
-    const modules: Partial<Record<TabType, string[]>> = {
-      sales: ['ventas'],
-      pos: ['pos'],
-      inventory: ['inventario'],
-      transfers: ['salidas'],
-      rrhh: ['rrhh'],
-      catalog: ['catalogo'],
-      taxes: ['retenciones'],
-      purchases: ['compras'],
-      clients: ['clientes'],
-      suppliers: ['proveedores'],
-      fiscal: ['libros', 'retenciones'],
-      finance: ['finanzas'],
-      accounting: ['contabilidad'],
-      reports: ['reportes'],
-    };
-    return modules[tab]?.some((module) => account?.permissions[module]?.ver === true) ?? false;
+  const canView=(tab:TabType)=>{
+    if(currentUser?.demo)return !['users','transfers','rrhh','catalog','taxes'].includes(tab)&&allows(mode,tab)
+    return !!account&&allows(mode,tab,plan,account)
   };
   const permisosAlmacenes = account?.permissions.almacenes;
   const almacenesVisibles = ALMACENES_DEMO.filter(
@@ -362,7 +344,7 @@ export const App: React.FC = () => {
   if (!currentUser.demo && !currentUser.mustChangePassword && (!sede || !account)) {
     return (
       <main className="mx-auto max-w-3xl space-y-5 p-8 dark:bg-slate-950 dark:text-white">
-        <h1 className="text-2xl font-bold">SD-BIZ CONTROL</h1>
+        <h1 className="text-2xl font-bold">{product.brand.name}</h1>
         {error && <p role="alert">{error}</p>}
         {busy && <p>Cargando datos…</p>}
         {account &&
@@ -490,10 +472,10 @@ export const App: React.FC = () => {
             )}
             <div
               role="group"
-              aria-label="Modo de SD-BIZ"
+              aria-label={`Modo de ${product.brand.name}`}
               className="inline-flex rounded-full bg-slate-200 p-1 dark:bg-slate-800"
             >
-              {(['lite', 'pro'] as const).map((option) => (
+              {product.modes.filter(m=>plan==='pro'||m==='lite').map((option) => (
                 <button
                   type="button"
                   key={option}

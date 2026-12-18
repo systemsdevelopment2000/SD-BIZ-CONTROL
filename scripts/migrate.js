@@ -17,7 +17,7 @@ try {
     'rol-api',
     'gt-1.0.0',
     'ampliacion',
-    'fiscal-sd',
+    'planes','fiscal-sd',
     'gt-1.1.0',
     'fiscal-enlaces',
     'comercial',
