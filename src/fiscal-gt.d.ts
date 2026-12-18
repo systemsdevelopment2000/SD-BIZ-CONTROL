@@ -1,4 +1,9 @@
-declare module '*1.1.0/modules/retenciones/RetencionesPage.js';
-declare module '*1.1.0/modules/retenciones/RetencionesMovilView.js';
-declare module '*1.1.0/shared/ui/Modal.js';
-declare module '*1.1.0/shared/ui/Toast.js';
+declare module '*1.2.0/modules/retenciones/RetencionesPage.js';
+declare module '*1.2.0/modules/retenciones/RetencionesMovilView.js';
+declare module '*1.2.0/shared/ui/Modal.js';
+declare module '*1.2.0/shared/ui/Toast.js';
+declare module '*1.2.0/modules/libroFiscal/LibroFiscal.js';
+declare module '*1.2.0/modules/rrhh/RrhhPage.js';
+declare module '*1.2.0/shared/lib/empresasRrhh.js';
+declare module '*1.2.0/modules/inventario/busquedaProductos.js';
+declare module '*1.2.0/modules/inventario/DepositoMinaMovilView.js';

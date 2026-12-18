@@ -1,5 +1,6 @@
 {
   "functions": {
+    "api/catalogo.js": { "includeFiles": "server/supabase-ca.crt" },
     "api/administracion.js": {
       "includeFiles": "server/supabase-ca.crt"
     }

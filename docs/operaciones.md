@@ -22,7 +22,7 @@ La aplicación usa Supabase Auth y la API de administración. Cada operación va
 - Para una devolución completa indica el saldo de cada línea. Para una parcial indica las unidades a devolver. Se requiere acceso TOTAL y permiso de anular ventas. Se usa la tasa y el costo de origen. La nota reduce la cuenta por cobrar y muestra por separado cualquier crédito del cliente. El abono a favor no genera un pago automático. La aplicación aún no compensa ese saldo contra otra factura.
 - Activa los lotes al crear un bien con existencia inicial cero. Registra número y vencimiento en cada recepción. La venta selecciona por vencimiento y omite lotes vencidos. Una devolución repone la asignación de origen en el mismo orden. Seriales y kits permanecen fuera de este flujo.
 
-## Retenciones GT 1.1.0
+## Retenciones GT 1.2.0
 
 Consulta el [contrato y matriz de permisos](fiscal-gt.md). Abre Fiscal con la empresa y el almacén correctos. El módulo incluye el buzón, la cola de trabajo, las retenciones realizadas, el libro, períodos, reportes, auditoría y reintegros. La opción Vista móvil abre la interfaz de captura. Para cobrar un reintegro se requiere acceso de Tesorería. En SD-BIZ el módulo Finanzas aporta ese permiso.
 

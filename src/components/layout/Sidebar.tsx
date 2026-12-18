@@ -3,6 +3,10 @@ import {
   LayoutDashboard,
   ShoppingCart,
   Truck,
+  ShoppingBag,
+  ArrowLeftRight,
+  Contact,
+  Receipt,
   Package,
   Users,
   Building,
@@ -15,19 +19,23 @@ import {
   HelpCircle,
   ChevronRight,
   ChevronLeft,
-  Store
+  Store,
 } from 'lucide-react';
 
-export type TabType = 
-  | 'dashboard' 
-  | 'sales' 
+export type TabType =
+  | 'dashboard'
+  | 'sales'
   | 'purchases'
-  | 'inventory' 
+  | 'inventory'
   | 'clients'
+  | 'rrhh'
+  | 'transfers'
+  | 'catalog'
+  | 'taxes'
   | 'suppliers'
-  | 'finance' 
-  | 'accounting' 
-  | 'fiscal' 
+  | 'finance'
+  | 'accounting'
+  | 'fiscal'
   | 'reports'
   | 'users'
   | 'settings'
@@ -47,18 +55,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setActiveTab,
   isCollapsed,
   canView = () => true,
-  setIsCollapsed
+  setIsCollapsed,
 }) => {
   const menuItems = [
     { id: 'dashboard' as TabType, label: 'Dashboard', icon: LayoutDashboard, hasSubmenu: false },
     { id: 'sales' as TabType, label: 'Ventas y Facturación', icon: ShoppingCart, hasSubmenu: true },
     { id: 'purchases' as TabType, label: 'Compras', icon: Truck, hasSubmenu: true },
     { id: 'inventory' as TabType, label: 'Inventario', icon: Package, hasSubmenu: true },
-    { id: 'clients' as TabType, label: 'Clientes', icon: Users, hasSubmenu: false },
+    { id: 'transfers' as TabType, label: 'Salidas y traslados', icon: ArrowLeftRight, hasSubmenu: false },
+    { id: 'catalog' as TabType, label: 'Catálogo', icon: ShoppingBag, hasSubmenu: false },
+    { id: 'rrhh' as TabType, label: 'RRHH', icon: Contact, hasSubmenu: false },
+    { id: 'taxes' as TabType, label: 'Impuestos', icon: Receipt, hasSubmenu: false },
+    { id: 'clients' as TabType, label: 'CRM · Clientes', icon: Users, hasSubmenu: false },
     { id: 'suppliers' as TabType, label: 'Proveedores', icon: Building, hasSubmenu: false },
     { id: 'finance' as TabType, label: 'Finanzas', icon: Wallet, hasSubmenu: false },
     { id: 'accounting' as TabType, label: 'Contabilidad', icon: BookOpen, hasSubmenu: false },
-    { id: 'fiscal' as TabType, label: 'Impuestos y Fiscal', icon: Scale, hasSubmenu: true },
+    { id: 'fiscal' as TabType, label: 'Retenciones y libros', icon: Scale, hasSubmenu: true },
     { id: 'reports' as TabType, label: 'Reportes y Análisis', icon: BarChart3, hasSubmenu: false },
     { id: 'pos' as TabType, label: 'Punto de Venta (POS)', icon: Store, hasSubmenu: false },
     { id: 'users' as TabType, label: 'Usuarios y Roles', icon: ShieldCheck, hasSubmenu: false },
@@ -73,19 +85,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }`}
     >
       {/* Cabecera del Sidebar con Logo Oficial y Botón de Colapso */}
-      <div className={`h-20 flex items-center border-b border-cyan-500/15 ${isCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
+      <div
+        className={`h-20 flex items-center border-b border-cyan-500/15 ${isCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}
+      >
         {!isCollapsed ? (
           <>
             <div className="flex items-center space-x-3 overflow-hidden">
-              <img 
-                src="/logo.png" 
-                alt="SD BIZ CONTROL" 
-                className="w-10 h-10 object-contain drop-shadow-[0_0_12px_rgba(5,228,253,0.5)]" 
+              <img
+                src="/logo.png"
+                alt="SD BIZ CONTROL"
+                className="w-10 h-10 object-contain drop-shadow-[0_0_12px_rgba(5,228,253,0.5)]"
               />
               <div className="flex flex-col">
-                <span className="font-black text-sm text-white tracking-tight leading-none">
-                  SD BIZ CONTROL
-                </span>
+                <span className="font-black text-sm text-white tracking-tight leading-none">SD BIZ CONTROL</span>
                 <span className="text-[8px] font-black text-cyan-400 tracking-[0.2em] uppercase mt-1">
                   CONTROL EMPRESARIAL
                 </span>
@@ -106,10 +118,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="flex items-center justify-center p-1 rounded-lg hover:bg-[#0c1c3f] transition-all"
             title="Expandir menú lateral"
           >
-            <img 
-              src="/logo.png" 
-              alt="SD" 
-              className="w-9 h-9 object-contain drop-shadow-[0_0_8px_rgba(5,228,253,0.5)]" 
+            <img
+              src="/logo.png"
+              alt="SD"
+              className="w-9 h-9 object-contain drop-shadow-[0_0_8px_rgba(5,228,253,0.5)]"
             />
           </button>
         )}
@@ -117,48 +129,40 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Lista de Navegación Vertical */}
       <nav className="flex-1 py-3 px-2 space-y-1 overflow-y-auto">
-        {menuItems.filter(item => canView(item.id)).map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <div key={item.id}>
-              <button
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center rounded-xl py-2.5 text-xs font-bold transition-all group ${
-                  isCollapsed ? 'justify-center px-0' : 'justify-between px-3.5'
-                } ${
-                  isActive
-                    ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-[0_0_15px_rgba(2,95,245,0.5)]'
-                    : 'text-slate-300 hover:bg-[#0c1c3f] hover:text-white'
-                }`}
-                title={item.label}
-              >
-                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} truncate`}>
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-cyan-400'}`} />
-                  {!isCollapsed && <span className="truncate">{item.label}</span>}
-                </div>
-
-                {!isCollapsed && item.hasSubmenu && (
-                  <ChevronRight className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-500 group-hover:text-cyan-300'}`} />
-                )}
-              </button>
-
-              {/* Subitems si Clientes está activo (Fiel a Imagen 1) */}
-              {!isCollapsed && item.id === 'clients' && isActive && (
-                <div className="pl-9 pr-2 py-1.5 space-y-1 text-[11px] font-semibold text-slate-400">
-                  <div className="text-cyan-300 hover:text-white cursor-pointer py-1 flex items-center space-x-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-                    <span>Gestión de Clientes</span>
+        {menuItems
+          .filter((item) => canView(item.id))
+          .map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <div key={item.id}>
+                <button
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center rounded-xl py-2.5 text-xs font-bold transition-all group ${
+                    isCollapsed ? 'justify-center px-0' : 'justify-between px-3.5'
+                  } ${
+                    isActive
+                      ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-[0_0_15px_rgba(2,95,245,0.5)]'
+                      : 'text-slate-300 hover:bg-[#0c1c3f] hover:text-white'
+                  }`}
+                  title={item.label}
+                >
+                  <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-3'} truncate`}>
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-cyan-400'}`}
+                    />
+                    {!isCollapsed && <span className="truncate">{item.label}</span>}
                   </div>
-                  <div className="text-slate-400 hover:text-white cursor-pointer py-1 flex items-center space-x-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
-                    <span>Categorías de Clientes</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
+
+                  {!isCollapsed && item.hasSubmenu && (
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-500 group-hover:text-cyan-300'}`}
+                    />
+                  )}
+                </button>
+              </div>
+            );
+          })}
       </nav>
 
       {/* Onda de luz y versión en pie del Sidebar */}

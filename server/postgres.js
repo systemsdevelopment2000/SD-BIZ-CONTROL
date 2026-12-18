@@ -90,3 +90,8 @@ export async function operaciones(authId, input) {
     db.release();
   }
 }
+
+export async function tienda(id) {
+  const { catalogo } = await import('./comercial.js');
+  return catalogo(backendPool(), id);
+}

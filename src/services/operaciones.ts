@@ -35,6 +35,39 @@ interface Compra {
   numeroComprobante: string | null;
 }
 export interface Estado {
+  crm: {
+    id: string;
+    cliente_id: string;
+    etapa: string;
+    canal: string;
+    nota: string;
+    proxima: string;
+    fecha: string;
+    importe: number;
+    responsable: string;
+  }[];
+  publicaciones: {
+    producto_id: string;
+    publicado: boolean;
+    imagen?: string;
+    descripcion?: string;
+    telefono: string;
+  }[];
+  fondos: { moneda: string; saldo: number }[];
+  movimientos: {
+    id: string;
+    temporal: boolean;
+    ejecutado_en?: string;
+    origen: string;
+    destino?: string;
+    tipo: string;
+    estado: string;
+    motivo: string;
+    fecha: string;
+    cierre?: string;
+    items: { nombre: string; cantidad: number; lote?: string; cantidad_recibida?: number; motivo?: string }[];
+  }[];
+
   lotes: { nombre: string; numero_lote: string; fecha_vencimiento: string; cantidad_disponible: number }[];
   conceptos: { id: string; nombre: string; porcentaje: number }[];
   notas: {

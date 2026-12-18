@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import pg from 'pg';
 import { connection } from '../server/postgres.js';
 
-const dir = 'packages/fiscal-gt/1.1.0';
+const dir = 'packages/fiscal-gt/1.2.0';
 const { fuentes, hashes, sql, rev } = JSON.parse(await readFile(join(dir, 'manifest.json')));
 async function comprobar(archivo, esperado) {
   const text = (await readFile(archivo, 'utf8')).replaceAll('\r', '');

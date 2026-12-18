@@ -1,3 +1,4 @@
+import { comercial, leerComercial, acciones } from './comercial.js';
 import { devolver } from './devolucion.js';
 import { retener, conceptos } from './fiscal.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -24,6 +25,7 @@ function str(s, max = 100) {
 const hash = (data) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const fiscal = { GRAVADO_GENERAL: 16, GRAVADO_REDUCIDO: 8, EXENTO: 0, EXONERADO: 0 };
 const modules = {
+  ...acciones,
   cliente: 'clientes',
   proveedor: 'proveedores',
   producto: 'inventario',
@@ -211,7 +213,7 @@ export async function operar(db, authId, input) {
           )
         ).map(camel)
       : [];
-    const productos = allowed('ventas', 'pos', 'compras', 'inventario', 'reportes')
+    const productos = allowed('ventas', 'pos', 'compras', 'inventario', 'salidas', 'catalogo', 'reportes')
       ? (
           await rows(
             `select p.id,p.empresa_id,p.codigo_interno,p.codigo_barras,p.nombre,p.descripcion,p.tipo_producto,p.maneja_lotes,p.activo,
@@ -299,6 +301,7 @@ export async function operar(db, authId, input) {
         )
       : [];
     return {
+      ...(await leerComercial({ allowed, rows, e, a })),
       sedes,
       sede,
       fecha: today,
@@ -335,7 +338,10 @@ export async function operar(db, authId, input) {
   check(
     Object.hasOwn(modules, op) &&
       allowed(modules[op]) &&
-      (admin || perms[modules[op]]?.[op === 'nota' ? 'anular' : 'crear'] === true),
+      (admin ||
+        perms[modules[op]]?.[
+          ['nota', 'cancelar', 'aprobar'].includes(op) ? 'anular' : op === 'publicar' ? 'editar' : 'crear'
+        ] === true),
     'Operación sin permiso.',
     403,
   );
@@ -452,17 +458,17 @@ export async function operar(db, authId, input) {
       await insert('asientos_detalles', { asiento_id, cuenta_contable_id: cuenta.id, ...amounts });
     }
   }
-  async function stock(producto_id, delta, cost, documento_id, documento_numero) {
+  async function stock(producto_id, delta, cost, documento_id, documento_numero, tipo, almacen = a) {
     await query(
       'insert into existencias(empresa_id,almacen_id,producto_id,cantidad_disponible) values($1,$2,$3,0) on conflict do nothing',
       e,
-      a,
+      almacen,
       producto_id,
     );
     const x = await one(
       'select cantidad_disponible from existencias where empresa_id=$1 and almacen_id=$2 and producto_id=$3 for update',
       e,
-      a,
+      almacen,
       producto_id,
     );
     const posterior = round(x.cantidad_disponible + delta);
@@ -471,22 +477,23 @@ export async function operar(db, authId, input) {
       'update existencias set cantidad_disponible=$1,updated_at=now() where empresa_id=$2 and almacen_id=$3 and producto_id=$4',
       posterior,
       e,
-      a,
+      almacen,
       producto_id,
     );
     const cantidad = Math.abs(delta);
     await insert('movimientos_kardex', {
       empresa_id: e,
-      almacen_id: a,
+      almacen_id: almacen,
       producto_id,
       tipo_movimiento:
-        op === 'nota'
+        tipo ??
+        (op === 'nota'
           ? 'DEVOLUCION_VENTA'
           : op === 'producto'
             ? 'AJUSTE'
             : delta > 0
               ? 'ENTRADA_COMPRA'
-              : 'SALIDA_VENTA',
+              : 'SALIDA_VENTA'),
       cantidad,
       costo_unitario_usd: cost,
       costo_total_usd: round(cost * cantidad),
@@ -498,6 +505,26 @@ export async function operar(db, authId, input) {
       usuario_id: uid,
     });
   }
+  if (Object.hasOwn(acciones, op))
+    return comercial({
+      op,
+      d,
+      e,
+      a,
+      uid,
+      sedes,
+      one,
+      query,
+      rows,
+      insert,
+      finish,
+      check,
+      str,
+      number,
+      round,
+      stock,
+      today,
+    });
   if (op === 'nota')
     return devolver({
       d,

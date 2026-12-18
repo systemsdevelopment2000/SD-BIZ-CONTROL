@@ -1,0 +1,235 @@
+import { quienSync } from '#fiscal-producto';
+import { previewExcelArchivo, previewPdf } from '#fiscal-producto';
+import { pdfSafe } from './../../shared/lib/pdfSafe.js';
+import { etiquetaVariacion, variacionSueldo } from './sueldos.js';
+import { etiquetaRango, nombreCompleto } from './tabulador.js';
+const MARGIN = 56.69;
+const usd = (v) => `$ ${Number(v ?? 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const dia = (f) => {
+    const d = String(f ?? '').slice(0, 10);
+    return d.length === 10 ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
+};
+const cuando = (f) => {
+    const d = f ? new Date(f) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }) : '';
+};
+const hoy = () => new Date().toISOString().slice(0, 10);
+const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+const empresaDelPapel = (e) => (e === 'todas' ? 'SD' : e);
+const nominaTexto = (e) => (e === 'todas' ? 'Todas las nóminas' : `Nómina ${e}`);
+function variacionTexto(r) {
+    if (r.sueldo_anterior == null)
+        return 'Sueldo inicial';
+    return etiquetaVariacion(variacionSueldo(r.sueldo_anterior, r.sueldo_nuevo));
+}
+export async function descargarHistorialSalarialGeneralPdf(filas, filtro) {
+    if (!filas.length)
+        throw new Error('No hay cambios de sueldo en ese rango.');
+    const [{ jsPDF }, { default: autoTable }, { loadLogoPdfEmpresa, dibujarLogoPdf, anchoLogoPdf }, { identidadEmpresa }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+        import('#fiscal-producto'),
+        import('#fiscal-producto'),
+    ]);
+    const empresa = empresaDelPapel(filtro.empresa);
+    const emp = identidadEmpresa(empresa);
+    const logo = await loadLogoPdfEmpresa(empresa).catch(() => null);
+    const doc = new jsPDF({ unit: 'pt', format: 'letter', orientation: 'landscape' });
+    const W = doc.internal.pageSize.getWidth();
+    const H = doc.internal.pageSize.getHeight();
+    let y = MARGIN;
+    const caja = 44;
+    if (logo)
+        dibujarLogoPdf(doc, logo, MARGIN, y, caja);
+    const xTexto = logo ? MARGIN + anchoLogoPdf(caja) + 14 : MARGIN;
+    doc.setTextColor(255, 138, 0);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text(pdfSafe('HISTÓRICO SALARIAL GENERAL'), xTexto, y + 16);
+    doc.setTextColor(80, 80, 80);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text(pdfSafe(`${emp.nombre}  ·  RIF ${emp.rif}`), xTexto, y + 30);
+    const personas = new Set(filas.map((r) => r.personal_id)).size;
+    doc.text(pdfSafe(`${nominaTexto(filtro.empresa)}  ·  ${etiquetaRango(filtro.desde, filtro.hasta)}  ·  ${filas.length} cambio(s) de ${personas} persona(s)`), xTexto, y + 42);
+    doc.setTextColor(0, 0, 0);
+    y += caja + 18;
+    const conNomina = filtro.empresa === 'todas';
+    const head = ['FICHA', 'TRABAJADOR', 'C.I.', 'CARGO', ...(conNomina ? ['NÓMINA'] : []),
+        'DESDE', 'ANTES', 'DESPUÉS', 'VARIACIÓN', 'MOTIVO', 'NOTA', 'REGISTRADO'];
+    let anterior = '';
+    const body = filas.map((r) => {
+        const mismo = r.personal_id === anterior;
+        anterior = r.personal_id;
+        return [
+            mismo ? '' : (r.persona.ficha_nro ?? ''),
+            mismo ? '' : pdfSafe(nombreCompleto(r.persona) + (r.persona.activo === false ? ' (inactivo)' : '')),
+            mismo ? '' : (r.persona.cedula ?? ''),
+            mismo ? '' : pdfSafe(r.persona.cargo ?? ''),
+            ...(conNomina ? [mismo ? '' : (r.persona.empresa ?? 'SD')] : []),
+            dia(r.fecha),
+            r.sueldo_anterior == null ? '-' : usd(r.sueldo_anterior),
+            usd(r.sueldo_nuevo),
+            pdfSafe(variacionTexto(r)),
+            pdfSafe(r.motivo),
+            pdfSafe(r.nota?.trim() || '-'),
+            pdfSafe(`${dia(r.created_at)}${r.created_by ? `\n${quienSync(null, r.created_by)}` : ''}`),
+        ];
+    });
+    const o = conNomina ? 1 : 0;
+    autoTable(doc, {
+        startY: y,
+        head: [head],
+        body,
+        styles: { fontSize: 7.5, cellPadding: 3, overflow: 'linebreak', valign: 'middle' },
+        headStyles: { fillColor: [255, 138, 0], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center', fontSize: 7.5 },
+        alternateRowStyles: { fillColor: [250, 246, 240] },
+        columnStyles: {
+            0: { cellWidth: 36, halign: 'center' },
+            1: { cellWidth: 96 },
+            2: { cellWidth: 52 },
+            3: { cellWidth: 72 },
+            ...(conNomina ? { 4: { cellWidth: 36, halign: 'center' } } : {}),
+            [4 + o]: { cellWidth: 48, halign: 'center' },
+            [5 + o]: { cellWidth: 52, halign: 'right' },
+            [6 + o]: { cellWidth: 52, halign: 'right' },
+            [7 + o]: { cellWidth: 64, halign: 'right' },
+            [8 + o]: { cellWidth: 'auto' },
+            [9 + o]: { cellWidth: 'auto' },
+            [10 + o]: { cellWidth: 72, fontSize: 6.5 },
+        },
+        margin: { left: MARGIN, right: MARGIN, top: MARGIN, bottom: MARGIN },
+        didDrawPage: () => {
+            doc.setFontSize(7);
+            doc.setTextColor(120, 120, 120);
+            doc.text(pdfSafe(`Página ${doc.getNumberOfPages()}  ·  Generado ${new Date().toLocaleString('es-VE')}`), W - MARGIN, H - MARGIN / 2, { align: 'right' });
+            doc.setTextColor(0, 0, 0);
+        },
+    });
+    const fin = (doc.lastAutoTable?.finalY ?? y);
+    if (fin + 30 < H - MARGIN) {
+        doc.setFontSize(7);
+        doc.setTextColor(110, 110, 110);
+        doc.text(pdfSafe('Sueldo base MENSUAL en dolares. "Desde" es la fecha en que empezo a regir cada sueldo; "Registrado" es cuando se cargo y quien lo cargo. '
+            + 'Los cambios hechos con "Aplicar tabulador" llevan el motivo "Tabulador por cargo".'), MARGIN, fin + 16, { maxWidth: W - MARGIN * 2 });
+    }
+    previewPdf(doc, `historico-salarial-${filtro.empresa === 'todas' ? 'gt-y-mto' : filtro.empresa.toLowerCase()}-${hoy()}.pdf`);
+}
+export async function bajarExcel(h) {
+    const [{ default: ExcelJS }, { identidadEmpresa }] = await Promise.all([
+        import('exceljs'),
+        import('#fiscal-producto'),
+    ]);
+    const emp = identidadEmpresa(h.empresa);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet(h.hoja ?? 'Histórico salarial', {
+        pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+        views: [{ state: 'frozen', ySplit: 5 }],
+    });
+    ws.columns = h.anchos.map((w) => ({ width: w }));
+    const ultima = h.encabezados.length;
+    const borde = { style: 'thin', color: { argb: 'FFBFC5CC' } };
+    const bordes = { top: borde, left: borde, bottom: borde, right: borde };
+    ws.getRow(1).height = 26;
+    ws.getRow(2).height = 20;
+    ws.getRow(3).height = 14;
+    const desde = 1;
+    ws.mergeCells(1, desde, 1, Math.max(desde, ultima));
+    ws.mergeCells(2, desde, 2, Math.max(desde, ultima));
+    const t = ws.getCell(1, desde);
+    t.value = `${h.titulo} · ${emp.nombre}`;
+    t.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FFFF8A00' } };
+    t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    const sub = ws.getCell(2, desde);
+    sub.value = `RIF ${emp.rif} · ${h.subtitulo} · ${new Date().toLocaleString('es-VE')}`;
+    sub.font = { name: 'Arial', size: 10, color: { argb: 'FF5C6673' } };
+    sub.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    const cab = ws.getRow(5);
+    cab.values = h.encabezados;
+    cab.height = 26;
+    cab.eachCell((c) => {
+        c.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF8A00' } };
+        c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        c.border = bordes;
+    });
+    h.filas.forEach((f, i) => {
+        const r = ws.getRow(6 + i);
+        r.values = f;
+        r.eachCell({ includeEmpty: true }, (c, col) => {
+            c.font = { name: 'Arial', size: 10, bold: !!h.negritas?.includes(i) };
+            c.border = bordes;
+            c.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, wrapText: true };
+            if (i % 2 === 1)
+                c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAF6F0' } };
+            if (h.montos.includes(col - 1)) {
+                c.numFmt = '#,##0.00';
+                c.alignment = { ...c.alignment, horizontal: 'right' };
+            }
+        });
+    });
+    const bytes = (await wb.xlsx.writeBuffer());
+    await previewExcelArchivo(bytes, h.archivo);
+}
+export async function descargarHistorialSalarialGeneralExcel(filas, filtro) {
+    if (!filas.length)
+        throw new Error('No hay cambios de sueldo en ese rango.');
+    const conNomina = filtro.empresa === 'todas';
+    const encabezados = ['Ficha', 'Trabajador', 'Cédula', 'Cargo', ...(conNomina ? ['Nómina'] : []), 'Estado',
+        'Desde', 'Sueldo anterior (USD)', 'Sueldo nuevo (USD)', 'Variación (USD)', 'Variación (%)', 'Motivo', 'Nota', 'Registrado', 'Registrado por'];
+    const anchos = [8, 28, 13, 24, ...(conNomina ? [9] : []), 10, 12, 14, 14, 13, 11, 28, 30, 18, 26];
+    const o = conNomina ? 1 : 0;
+    const personas = new Set(filas.map((r) => r.personal_id)).size;
+    await bajarExcel({
+        titulo: 'HISTÓRICO SALARIAL GENERAL',
+        empresa: empresaDelPapel(filtro.empresa),
+        subtitulo: `${nominaTexto(filtro.empresa)} · ${etiquetaRango(filtro.desde, filtro.hasta)} · ${filas.length} cambio(s) de ${personas} persona(s)`,
+        encabezados,
+        anchos,
+        filas: filas.map((r) => {
+            const v = variacionSueldo(r.sueldo_anterior, r.sueldo_nuevo);
+            return [
+                r.persona.ficha_nro ?? '', nombreCompleto(r.persona), r.persona.cedula ?? '', r.persona.cargo ?? '',
+                ...(conNomina ? [r.persona.empresa ?? 'SD'] : []),
+                r.persona.activo === false ? 'Inactivo' : 'Activo',
+                dia(r.fecha),
+                r.sueldo_anterior == null ? null : Number(r.sueldo_anterior),
+                Number(r.sueldo_nuevo),
+                r.sueldo_anterior == null ? null : v.monto,
+                v.porcentaje == null ? '' : `${v.porcentaje.toLocaleString('es-VE')}%`,
+                r.motivo, r.nota ?? '', cuando(r.created_at), quienSync(null, r.created_by),
+            ];
+        }),
+        montos: [7 + o, 8 + o, 9 + o],
+        archivo: `historico-salarial-${conNomina ? 'gt-y-mto' : filtro.empresa.toLowerCase()}-${hoy()}.xlsx`,
+    });
+}
+export async function descargarHistorialSueldoExcel(persona, filas) {
+    if (!filas.length)
+        throw new Error('Esta persona no tiene cambios de sueldo registrados.');
+    const orden = [...filas].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || String(a.created_at).localeCompare(String(b.created_at)));
+    const nombre = nombreCompleto(persona);
+    const datos = [nombre, persona.cedula ? `C.I. ${persona.cedula}` : '', persona.cargo ?? '',
+        `Sueldo vigente ${usd(persona.sueldo_base)}`].filter(Boolean).join(' · ');
+    await bajarExcel({
+        titulo: 'HISTORIAL DE SUELDO',
+        empresa: persona.empresa || 'SD',
+        subtitulo: datos,
+        encabezados: ['Desde', 'Sueldo anterior (USD)', 'Sueldo nuevo (USD)', 'Variación (USD)', 'Variación (%)', 'Motivo', 'Nota', 'Registrado', 'Registrado por'],
+        anchos: [12, 16, 16, 14, 12, 30, 34, 18, 28],
+        filas: orden.map((r) => {
+            const v = variacionSueldo(r.sueldo_anterior, r.sueldo_nuevo);
+            return [
+                dia(r.fecha),
+                r.sueldo_anterior == null ? null : Number(r.sueldo_anterior),
+                Number(r.sueldo_nuevo),
+                r.sueldo_anterior == null ? null : v.monto,
+                v.porcentaje == null ? '' : `${v.porcentaje.toLocaleString('es-VE')}%`,
+                r.motivo, r.nota ?? '', cuando(r.created_at), quienSync(null, r.created_by),
+            ];
+        }),
+        montos: [1, 2, 3],
+        archivo: `historial-sueldo-${slug(nombre) || 'persona'}.xlsx`,
+    });
+}

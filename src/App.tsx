@@ -77,7 +77,7 @@ interface UserSession {
 
 export const App: React.FC = () => {
   const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => window.innerWidth < 800);
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [demoMode, setDemoMode] = useState<WorkspaceMode>('pro');
   const [modePending, setModePending] = useState(false);
@@ -233,11 +233,16 @@ export const App: React.FC = () => {
     if (!allowsWorkspaceTab(mode, tab)) return false;
     if (tab === 'dashboard' || tab === 'help' || tab === 'settings') return true;
     if (tab === 'users') return Boolean(account?.admin);
+    if (currentUser?.demo && ['transfers', 'rrhh', 'catalog', 'taxes'].includes(tab)) return false;
     if (account?.admin || currentUser?.demo) return true;
     const modules: Partial<Record<TabType, string[]>> = {
       sales: ['ventas'],
       pos: ['pos'],
       inventory: ['inventario'],
+      transfers: ['salidas'],
+      rrhh: ['rrhh'],
+      catalog: ['catalogo'],
+      taxes: ['retenciones'],
       purchases: ['compras'],
       clients: ['clientes'],
       suppliers: ['proveedores'],
@@ -520,7 +525,7 @@ export const App: React.FC = () => {
           />
 
           {/* Área Principal de Contenido */}
-          <main key={sede?.id ?? 'demo'} className="flex-1 overflow-y-auto">
+          <main key={sede?.id ?? 'demo'} className="flex-1 min-w-0 overflow-y-auto">
             <React.Suspense fallback={<p className="p-5">Cargando módulo…</p>}>
               {currentUser.mustChangePassword ? null : (
                 <>
@@ -560,18 +565,20 @@ export const App: React.FC = () => {
                     />
                   )}
                   {visibleTab === 'inventory' && (
-                    <InventoryScreen
-                      productos={comunes.productos}
-                      almacenes={sede ? [sede] : almacenesVisibles}
-                      kardex={
-                        live?.kardex ??
-                        kardex.filter((movimiento) =>
-                          almacenesVisibles.some((almacen) => almacen.id === movimiento.almacenId),
-                        )
-                      }
-                      tasaBCV={tasa}
-                      onCrearProducto={(nuevo) => setProductos([nuevo, ...productos])}
-                    />
+                    <div className={currentUser.demo ? '' : mode === 'lite' ? 'hidden' : 'hidden md:block'}>
+                      <InventoryScreen
+                        productos={comunes.productos}
+                        almacenes={sede ? [sede] : almacenesVisibles}
+                        kardex={
+                          live?.kardex ??
+                          kardex.filter((movimiento) =>
+                            almacenesVisibles.some((almacen) => almacen.id === movimiento.almacenId),
+                          )
+                        }
+                        tasaBCV={tasa}
+                        onCrearProducto={(nuevo) => setProductos([nuevo, ...productos])}
+                      />
+                    </div>
                   )}
 
                   {currentUser.demo && visibleTab === 'purchases' && (

@@ -20,10 +20,18 @@ try {
     'fiscal-sd',
     'gt-1.1.0',
     'fiscal-enlaces',
+    'comercial',
+    'rrhh-1.0',
+    'pagos-rrhh',
   ]) {
     if (
       file === 'gt-1.0.0' &&
       (await db.query("select to_regclass('public.sd_fiscal_config') as tabla")).rows[0].tabla
+    )
+      continue;
+    if (
+      file === 'rrhh-1.0' &&
+      (await db.query("select to_regclass('public.rrhh_empresas') as tabla")).rows[0].tabla
     )
       continue;
     const sql = await readFile(new URL('../database/' + file + '.sql', import.meta.url), 'utf8');

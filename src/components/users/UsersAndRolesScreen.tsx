@@ -141,6 +141,9 @@ export const UsersAndRolesScreen: React.FC<UsersAndRolesScreenProps> = ({ empres
         color: '#a855f7',
         modulos: [
           { key: 'libros', nombre: 'Libros de Venta y Compra SENIAT', descripcion: 'TXT oficial y resumen de débitos/créditos', ver: true, crear: true, editar: true, anular: true, exportar: true },
+          { key: 'rrhh', nombre: 'Recursos humanos', descripcion: 'Personal y nómina de todas las sedes', ver: false, crear: false, editar: false, anular: false, exportar: false },
+          { key: 'salidas', nombre: 'Salidas y traslados', descripcion: 'Movimientos entre almacenes', ver: false, crear: false, editar: false, anular: false, exportar: false },
+          { key: 'catalogo', nombre: 'Catálogo público', descripcion: 'Publicación de productos', ver: false, crear: false, editar: false, anular: false, exportar: false },
           { key: 'retenciones', nombre: 'Comprobantes Retención IVA/ISLR', descripcion: 'Generación de vouchers 75%/100% en PDF', ver: true, crear: true, editar: true, anular: true, exportar: true },
           { key: 'finanzas', nombre: 'Tesorería y Flujo de Caja', descripcion: 'Bancos, cajas en divisas y conciliaciones', ver: true, crear: true, editar: true, anular: true, exportar: true },
           { key: 'reportes', nombre: 'Reportes', descripcion: 'Indicadores y reportes del ERP', ver: true, crear: false, editar: false, anular: false, exportar: true },

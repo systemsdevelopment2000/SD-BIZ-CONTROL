@@ -1,3 +1,4 @@
+import { Movimientos, Crm, Vitrina } from './Comercial';
 import React, { useState } from 'react';
 import type { Estado, Guardar } from '../services/operaciones';
 import type { SessionData } from '../services/administration';
@@ -448,7 +449,41 @@ export function Operaciones({
     />
   );
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-5">
+    <div className="mx-auto max-w-7xl space-y-5 p-2 md:p-5">
+      {isClient && <Crm x={x} guardar={guardar} escribir={can('clientes')} />}
+      {tab === 'catalog' && (
+        <Vitrina
+          x={x}
+          guardar={guardar}
+          escribir={x.sede.acceso === 'TOTAL' && (account.admin || !!account.permissions.catalogo?.editar)}
+        />
+      )}
+      {tab === 'transfers' && (
+        <Movimientos
+          nuevo={can('inventario')}
+          aprobar={x.sede.acceso === 'TOTAL' && (account.admin || !!account.permissions.salidas?.anular)}
+          x={x}
+          guardar={guardar}
+          escribir={can('salidas')}
+          dinero={can('finanzas')}
+        />
+      )}
+      {tab === 'inventory' && (
+        <div className={account.profile?.modo_interfaz === 'lite' ? 'space-y-3' : 'space-y-3 md:hidden'}>
+          {(display('salidas') || can('inventario')) && (
+            <Movimientos
+              nuevo={can('inventario')}
+              aprobar={x.sede.acceso === 'TOTAL' && (account.admin || !!account.permissions.salidas?.anular)}
+              movil
+              x={x}
+              guardar={guardar}
+              escribir={can('salidas')}
+              dinero={false}
+            />
+          )}
+          <Vitrina inventario x={x} guardar={guardar} escribir={false} />
+        </div>
+      )}
       {tab === 'settings' && account.admin && (
         <>
           <details className={panel}>
@@ -559,9 +594,9 @@ export function Operaciones({
           ])}
         />
       )}
-      {tab === 'fiscal' && display('retenciones') && (
+      {(tab === 'rrhh' || (['taxes', 'fiscal'].includes(tab) && display('retenciones'))) && (
         <React.Suspense fallback="Cargando retenciones…">
-          <FiscalGT key={x.sede.id} x={x} account={account} guardar={guardar} />
+          <FiscalGT tab={tab} key={tab + x.sede.id} x={x} account={account} guardar={guardar} />
         </React.Suspense>
       )}
       {tab === 'fiscal' && (
@@ -613,7 +648,7 @@ export function Operaciones({
         </>
       )}
       {tab === 'inventory' && can('inventario') && (
-        <details className={panel}>
+        <details id="alta-producto" className={panel}>
           <summary className="mb-3 cursor-pointer font-bold">Nuevo producto o servicio</summary>
           <Form op="producto" guardar={guardar} title="Guardar producto">
             <Field name="codigo" label="Código" />

@@ -19,6 +19,7 @@ export function conectar(x, session, save, access, go) {
   EMPRESA_RIF = e.rif;
   EMPRESA_DOMICILIO = e.domicilioFiscal;
   EMPRESA_EMAIL = e.email;
+  EMPRESA_CONTACTO = [e.email, e.telefono].filter(Boolean).join(' · ');
 }
 export const list = async () =>
   leer(supabase.from('sd_gt_proveedores').select('*').eq('empresa_id', empresaActual().id).order('razon_social'));
@@ -58,7 +59,7 @@ export function useRealtime(tablas, callback, { enabled = true } = {}) {
     if (!enabled) return;
     const refresh = () => ref.current();
     const channel = supabase.channel('libro-' + crypto.randomUUID());
-    for (const table of key.split(',').filter((t) => t.startsWith('retenc')))
+    for (const table of key.split(',').filter((t) => /^(retenc|rrhh_|personal|anticipos_|nomina_|minuta)/.test(t)))
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, refresh);
     channel.subscribe();
     window.addEventListener('focus', refresh);
@@ -95,7 +96,19 @@ export function playNotificationSound() {
 }
 export const loadLogoPdfDataUrl = async () =>
   source.sede.empresa.logotipoUrl?.startsWith('data:image/') ? source.sede.empresa.logotipoUrl : null;
-export const loadLogoPdfEmpresa = loadLogoPdfDataUrl;
+export async function loadLogoPdfEmpresa(clave) {
+  const logo = registro.find((r) => r.clave === clave)?.logoPdf;
+  if (!logo) return loadLogoPdfDataUrl();
+  const response = await fetch(logo);
+  if (!response.ok) return null;
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
 export const dibujarLogoPdf = (doc, logo, x, y, w) => {
   if (logo) doc.addImage(logo, 'PNG', x, y, w, w / 2);
 };
@@ -113,7 +126,14 @@ export function usePermissions() {
     if (key === 'tesoreria') return permisos.tesoreria;
     return !!account.permissions[key]?.[accion === 'lectura' ? 'ver' : 'crear'];
   }
-  return { can, appUser, isAdmin: account.admin, puedeVista: can, soloTelefono: false };
+  return {
+    can,
+    permisos: { rrhh: { vaciarPapelera: account.admin || account.permissions.rrhh?.anular } },
+    appUser,
+    isAdmin: account.admin,
+    puedeVista: can,
+    soloTelefono: false,
+  };
 }
 export const RUTA_TELEFONO = '/app/retenciones/telefono';
 export function Link({ to, children, ...props }) {
@@ -138,7 +158,10 @@ async function leer(query) {
 }
 export const listUsuarios = () => leer(supabase.from('sd_gt_usuarios').select('*'));
 export const getDepartamentos = async (users) => [...new Set(users.map((u) => u.departamento).filter(Boolean))];
-export const getTasaHoy = async () => ({ usd: await getTasaUsdDeFecha(hoyVE()) });
+export const getTasaHoy = async () => ({
+  fecha: hoyVE(),
+  usd: source?.tasa ?? (await getTasaUsdDeFecha(hoyVE())),
+});
 export const listCajasActivas = () =>
   leer(supabase.from('sd_gt_cajas').select('*').eq('empresa_id', empresaActual().id));
 export async function insert(p) {
@@ -215,3 +238,74 @@ export async function cargarOrdenesEsperandoReintegro() {
     montoUsd: r.monto_usd,
   }));
 }
+
+export let EMPRESA_CONTACTO = '';
+let registro = [],
+  version = 0;
+const oyentes = new Set();
+export const versionEmpresas = () => version;
+export function registrarEmpresas(rows) {
+  registro = rows.map((r) => ({
+    ...r,
+    ciudad: r.ciudad || '',
+    rif: r.rif || '',
+    domicilio: r.domicilio || '',
+    email: r.email || '',
+    whatsapp: r.whatsapp || '',
+    contacto: [r.email, r.whatsapp].filter(Boolean).join(' · '),
+    logoPdf: r.logo_url,
+    logoPantalla: r.logo_url || empresaActual().logotipoUrl,
+    logoPropio: !!r.logo_url,
+    monedaPago: monedaPagoValida(r.moneda_pago),
+  }));
+  version++;
+  oyentes.forEach((cb) => cb());
+}
+export function suscribirEmpresas(cb) {
+  oyentes.add(cb);
+  return () => oyentes.delete(cb);
+}
+export const empresasRrhh = () => registro;
+export const identidadEmpresa = (clave) =>
+  registro.find((r) => r.clave === clave) ??
+  registro[0] ?? {
+    clave: 'SD',
+    nombre: EMPRESA_NOMBRE,
+    rif: EMPRESA_RIF,
+    ciudad: '',
+    domicilio: EMPRESA_DOMICILIO,
+    contacto: EMPRESA_CONTACTO,
+    monedaPago: 'USD',
+  };
+export const razonSocialTexto = (e) => e.nombre,
+  ciudadCorta = (e) => e.ciudad.split(',')[0].trim();
+export const claveEmpresaValida = (c) => /^[A-Z0-9]{2,8}$/.test(c);
+export const monedaPagoValida = (m) => (['USD', 'BRL'].includes(m) ? m : 'USD');
+export const urlArchivoPublico = (url) => url || '';
+export const quienSync = (nombre, correo) => nombre || correo || '',
+  useQuien = () => quienSync;
+export const cedulaConPuntos = (c) => String(c ?? '').replace(/(\d)(?=(\d{3})+$)/g, '$1.');
+export const round2 = (n) => Math.round(n * 100) / 100,
+  aReal = (n, t) => round2(n * t || 0),
+  aDolaresDesdeReal = (n, t) => (t > 0 ? round2(n / t) : 0);
+export async function getTasaBrl() {
+  return (
+    (await leer(supabase.from('sd_rrhh_config').select('value').eq('key', 'brl').maybeSingle()))?.value ?? {
+      tasa: null,
+      fecha: null,
+    }
+  );
+}
+export const refrescarBrl = getTasaBrl;
+export const anchoLogoPdf = (w) => w,
+  previewPdfDoc = previewPdf;
+const firma = (key) => async () =>
+  (await leer(supabase.from('sd_rrhh_config').select('value').eq('key', key).maybeSingle()))?.value ?? null;
+export const loadFirmaDataUrl = firma('gerencia'),
+  loadFirma2DataUrl = firma('administracion'),
+  loadFirmaOrlandoDataUrl = firma('presidencia');
+export const esCargoDeChofer = (p) => /chofer|conductor/i.test([p.cargo, p.departamento].join(' '));
+export const asegurarConductorDesdePersonal = async (id) =>
+  leer(supabase.from('sd_conductores').select('personal_id').eq('personal_id', id).maybeSingle());
+export const sincronizarEstadoConductor = async (id, activo) =>
+  leer(supabase.from('sd_conductores').update({ activo }).eq('personal_id', id));

@@ -4,13 +4,13 @@ import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 import { createHash } from 'node:crypto';
 const cwd = process.argv[2],
-  rev = '268822096d64985ca2b4f2641d977f408e4d1e66';
+  rev = 'c465c84559fe37421d0cb7abc8d19534c802c34c';
 if (
   execFileSync('git', ['rev-parse', 'HEAD'], { cwd }).toString().trim() !== rev ||
   execFileSync('git', ['status', '--porcelain', '--', 'src'], { cwd }).length
 )
   throw Error('Se requiere GT limpio en ' + rev);
-const dest = 'packages/fiscal-gt/1.1.0/',
+const dest = 'packages/fiscal-gt/1.2.0/',
   seen = new Set(),
   hashes = {},
   fuentes = {},
@@ -35,6 +35,21 @@ function visit(name) {
   if (name.endsWith('.css')) {
     write(name, '@scope (.gt-fiscal) {\n' + src.replaceAll(':root', ':scope') + '\n}\n');
     return;
+  }
+  if (name.endsWith('DepositoMinaMovilView.tsx')) {
+    const boton = (clase) => {
+      const m = src.match(
+        new RegExp('<button type="button" className="surt-btn ' + clase + '"[\\s\\S]*?</button>'),
+      );
+      if (!m) throw Error('Revisar menú móvil ' + clase);
+      return m[0].replaceAll('Lo que mandó Los Pinos', 'Traslados pendientes');
+    };
+    src = `export function MenuInventario({DEP,nuevo,canWrite,trasPorRecibir,totalRetornos,setPaso,trasladar}){
+ const esReutilizables=false,esMina=false,setElegido=()=>{},reload=async()=>{}
+ return <div className="surt-acciones inv-acciones">
+ {nuevo&&${boton('primario')}}
+ {canWrite&&<>${boton('entrada')}${boton('salida')}{trasladar&&${boton('traslado')}}${boton('recepcion')}${boton('retorno')}</>}
+ </div>}`;
   }
   const opts = {
     target: ts.ScriptTarget.ES2020,
@@ -67,7 +82,7 @@ function visit(name) {
       const part = id.startsWith('@/') ? id.slice(2) : path.posix.join(dir, id);
       let target;
       if (
-        /^(modules\/(libroFiscal|retenciones)\/|shared\/(ui\/(WhatsappReporteEjecutivoModal|whatsappEjecutivoModal\.css|RecordatorioJornada|Modal|Toast|EmptyState|SearchSelect|CompartirWhatsapp)|lib\/(recordatorioJornada|recordatorioJornada\.repo|pushRol|rangosFecha|todasLasFilas|rif|texto|format|pdfSafe|comprimirImagen|minimizadas))$)/.test(
+        /^(modules\/(libroFiscal|retenciones|rrhh|inventario|salidas)\/|shared\/(ui\/(FechaInput|FechaVe|Quien|VistaPrevia|WhatsappReporteEjecutivoModal|whatsappEjecutivoModal\.css|RecordatorioJornada|Modal|Toast|EmptyState|SearchSelect|CompartirWhatsapp)|lib\/(bancos|empresasRrhh|fechaVE|pdfMargen|taxonomias|textoPdf|recordatorioJornada|recordatorioJornada\.repo|pushRol|rangosFecha|todasLasFilas|rif|texto|format|pdfSafe|comprimirImagen|minimizadas))$)/.test(
           part,
         )
       ) {
@@ -163,9 +178,60 @@ function visit(name) {
         'if (empresaId && (await regimenPorEmpresaDisponible()))',
         'empresaId??=empresaActual().id; if (empresaId && (await regimenPorEmpresaDisponible()))',
       );
+  if (name.startsWith('modules/rrhh/') || name === 'shared/lib/empresasRrhh.ts') {
+    js = js
+      .replace(/'Teléfono: 0414-[^']*touchgolden[^']*'/g, 'emp.contacto')
+      .replace(
+        /'(?:ORLANDO (?:SIMON )?MOLINA(?: CHACON)?|LEYDIS RENGEL|JESÚS (?:ENRIQUE )?LOZADA)'/g,
+        "'Representante autorizado'",
+      )
+      .replace(/'(?:C.I. |V-)\d{2}\.\d{3}\.\d{3}'/g, "''");
+    js = js
+      .replaceAll('ORLANDO MOLINA', 'Presidencia')
+      .replaceAll('LEYDIS RENGEL', 'Administración')
+      .replaceAll('JES\\u00DAS LOZADA', 'Gerencia')
+      .replaceAll('Jesús Lozada', 'el responsable de gerencia')
+      .replaceAll('esJesusLozada', 'esDirectorGeneral')
+      .replace(
+        "n.includes('JESUS') && n.includes('LOZADA')",
+        "/DIRECTOR GENERAL|GERENTE GENERAL/.test(norm(p.cargo||''))",
+      )
+      .replaceAll('GT / MTO', 'por empresa')
+      .replaceAll('Nómina GT', 'Nómina')
+      .replaceAll('igual que la de GT', 'desde RRHH')
+      .replaceAll('MTO, GT2', 'SD, SD2')
+      .replaceAll('SERV, GT2', 'SERV, SD2')
+      .replace("{ GT: 'SD', MTO: 'SD' }", "{ SD:'SD' }")
+      .replace(/golden: .*?,\n/, "golden: '/logo.png',\n")
+      .replace(/await dibujarContain\(ctx, LOGOS\.(firma|goldenSello),[^;]+;/g, 'ctx.save();ctx.restore();');
+    if (name.endsWith('/nomina.repository.ts'))
+      js = js.replace(/export async function pagarRenglon[\s\S]*?(?=export async function eliminarNomina)/, '');
+    js = js
+      .replace(
+        'useSyncExternalStore(suscribirEmpresas, versionEmpresas)',
+        'useSyncExternalStore(suscribirEmpresas, versionEmpresas, versionEmpresas)',
+      )
+      .replaceAll('#/app/tesoreria', '#pagos-rrhh');
+    js = js
+      .replaceAll("'sd_fiscal_config'", "'sd_rrhh_config'")
+      .replaceAll("'GT'", "'SD'")
+      .replaceAll("'MTO'", "'SD'")
+      .replaceAll('gt.rrhh.', 'sd.rrhh.')
+      .replaceAll("'#/app/rrhh'", "'#rrhh'")
+      .replaceAll("'react-router-dom'", "'#fiscal-producto'");
+  }
   write(name.replace(/\.tsx?$/, '.js'), js);
 }
+visit('modules/inventario/DepositoMinaMovilView.tsx');
 visit('styles/theme.css');
+visit('styles/surtidor.css');
+for (const f of [
+  'rrhh/RrhhPage.tsx',
+  'inventario/busquedaProductos.ts',
+  'inventario/recepcionDetalleTraslado.ts',
+  'salidas/salidaTemporalAjuste.ts',
+])
+  visit('modules/' + f);
 visit('styles/retenciones-movil.css');
 for (const name of [
   'retenciones/RetencionesPage',
@@ -177,7 +243,7 @@ for (const name of [
 ])
   visit('modules/' + name + '.tsx');
 const sql = Object.fromEntries(
-  ['gt-1.0.0', 'gt-1.1.0'].map((name) => [
+  ['gt-1.0.0', 'gt-1.1.0', 'rrhh-1.0', 'pagos-rrhh', 'comercial'].map((name) => [
     name,
     createHash('sha256')
       .update(fs.readFileSync('database/' + name + '.sql', 'utf8').replaceAll('\r', ''))
